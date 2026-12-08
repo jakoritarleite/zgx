@@ -513,6 +513,62 @@ pub(crate) struct GlassSpec {
     /// Each corner's own (`{ tl, tr, br, bl }` or four numbers).
     pub corners: Option<Source>,
 }
+/// A `ui.native_control`: which of the system's controls, and its props,
+/// each a value or state.
+#[derive(Clone)]
+pub(crate) struct NativeControlSpec {
+    pub kind: NativeKind,
+    /// What it shows; a button shows nothing.
+    pub value: Option<Shown>,
+    /// `on_change`: told what the user gave it (a button's press: nothing).
+    pub change: Option<Handler>,
+    pub enabled: Option<Source>,
+    pub disabled: Option<Source>,
+    pub size: zgx::native_control::ControlSize,
+    pub tint: Option<Source>,
+    /// Its name, which a checkbox, a radio button and a button draw.
+    pub label: Option<Source>,
+    /// Whether one of those draws no label: its box, or its symbol, alone.
+    pub label_hidden: bool,
+}
+/// Which control a `ui.native_control` is, with what that one alone takes.
+#[derive(Clone)]
+pub(crate) enum NativeKind {
+    Switch,
+    Checkbox {
+        mixed: Option<Source>,
+    },
+    Radio,
+    Segmented {
+        segments: Vec<zgx::native_control::Segment>,
+    },
+    Slider {
+        min: f64,
+        max: f64,
+        ticks: Option<u32>,
+        snap: bool,
+    },
+    Stepper {
+        min: f64,
+        max: f64,
+        step: f64,
+    },
+    Button {
+        symbol: Option<Source>,
+        style: zgx::native_control::ButtonStyle,
+        /// `on_click`, as a drawn button's.
+        press: Option<Handler>,
+    },
+}
+/// A native control's `value` as given.
+#[derive(Clone)]
+pub(crate) enum Shown {
+    /// A state: followed, and written as the user changes the control.
+    Both(Signal<Value>),
+    /// A function, a value, or a state a plugin may only read: followed,
+    /// the user's change going to `on_change` alone.
+    Read(Readable),
+}
 /// `ui.map`, made the first time a script names it.
 pub(crate) fn install_map(lua: &Lua, ui: &Table) -> mlua::Result<()> {
     ui.set(
@@ -580,6 +636,248 @@ pub(crate) fn install_glass(lua: &Lua, ui: &Table) -> mlua::Result<()> {
             node_ud(lua, node)
         })?,
     )
+}
+/// The keys `ui.native_control` reads itself: the rest are a box's.
+const NATIVE_CONTROL_KEYS: &[&str] = &[
+    "kind",
+    "value",
+    "on_change",
+    "on_click",
+    "enabled",
+    "size",
+    "tint",
+    "label",
+    "label_hidden",
+    "mixed",
+    "segments",
+    "min",
+    "max",
+    "step",
+    "ticks",
+    "snap",
+    "symbol",
+    "style",
+];
+/// `ui.native_control`, made the first time a script names it: a node where
+/// something hosts the system's controls (`zgx::native_control::hosted`),
+/// and `nil` where nothing does, for the script to draw its own.
+pub(crate) fn install_native_control(lua: &Lua, ui: &Table) -> mlua::Result<()> {
+    ui.set(
+        "native_control",
+        lua.create_function(|lua, table: Table| {
+            let spec = native_control_spec(lua, &table)?;
+            if !zgx::native_control::hosted(&env(lua)?.runtime) {
+                return Ok(None);
+            }
+            // The box's own props: the control's are read (`tint` and
+            // `snap` name styles too), and the script's table is left as
+            // it was, for the control it draws where this answers `nil`.
+            let rest = lua.create_table()?;
+            for pair in table.pairs::<mlua::Value, mlua::Value>() {
+                let (key, value) = pair?;
+                let ours = key
+                    .as_string()
+                    .and_then(|key| key.to_str().ok())
+                    .is_some_and(|key| {
+                        NATIVE_CONTROL_KEYS.contains(&&*key)
+                            || (&*key == "disabled" && !value.is_table())
+                    });
+                if !ours {
+                    rest.raw_set(key, value)?;
+                }
+            }
+            let node = fill(
+                lua,
+                Node::new(owner(lua)?, Kind::NativeControl(Box::new(spec))),
+                Some(&rest),
+            )?;
+            node_ud(lua, node).map(Some)
+        })?,
+    )
+}
+/// What a `ui.native_control`'s table says, or why it can't be shown.
+fn native_control_spec(lua: &Lua, table: &Table) -> mlua::Result<NativeControlSpec> {
+    use zgx::native_control::{ButtonStyle, ControlSize, Segment};
+    let refused = |why: String| mlua::Error::runtime(format!("ui.native_control: {why}"));
+    let name = table
+        .get::<Option<String>>("kind")?
+        .ok_or_else(|| refused("needs a `kind`".into()))?;
+    // What this kind reads: any other of the control's keys is a mistake.
+    let read = std::cell::RefCell::new(vec!["kind", "enabled", "size", "tint", "label"]);
+    let given = |key: &'static str| -> mlua::Result<mlua::Value> {
+        read.borrow_mut().push(key);
+        table.get::<mlua::Value>(key)
+    };
+    let followed = |key: &'static str, ty: Ty| -> mlua::Result<Option<Source>> {
+        match given(key)? {
+            mlua::Value::Nil => Ok(None),
+            value => source(lua, ty, key, value).map(Some),
+        }
+    };
+    let heard = |key: &'static str| -> mlua::Result<Option<Handler>> {
+        match given(key)? {
+            mlua::Value::Nil => Ok(None),
+            value => handler(value).map(Some),
+        }
+    };
+    let number = |key: &'static str, default: f64| -> mlua::Result<f64> {
+        Ok(lua.unpack::<Option<f64>>(given(key)?)?.unwrap_or(default))
+    };
+    let range = |least: f64, most: f64| -> mlua::Result<(f64, f64)> {
+        let (min, max) = (number("min", least)?, number("max", most)?);
+        if !(min.is_finite() && max.is_finite() && min < max) {
+            return Err(refused(format!("a {name} needs finite min < max")));
+        }
+        Ok((min, max))
+    };
+    let kind = match name.as_str() {
+        "switch" => NativeKind::Switch,
+        "checkbox" => NativeKind::Checkbox {
+            mixed: followed("mixed", Ty::Bool)?,
+        },
+        "radio" => NativeKind::Radio,
+        "segmented" => {
+            let list = lua
+                .unpack::<Option<Table>>(given("segments")?)?
+                .ok_or_else(|| refused("a segmented control needs `segments`".into()))?;
+            let mut segments = Vec::new();
+            for segment in list.sequence_values::<mlua::Value>() {
+                let segment = match segment? {
+                    mlua::Value::Table(segment) => Segment {
+                        label: segment.get::<Option<String>>("label")?.unwrap_or_default(),
+                        symbol: segment.get("symbol")?,
+                        label_hidden: segment
+                            .get::<Option<bool>>("label_hidden")?
+                            .unwrap_or(false),
+                    },
+                    label => Segment {
+                        label: lua.unpack(label)?,
+                        ..Segment::default()
+                    },
+                };
+                if segment.label.is_empty() && segment.symbol.is_none() {
+                    return Err(refused("a segment needs a `label` or a `symbol`".into()));
+                }
+                if segment.label_hidden && segment.symbol.is_none() {
+                    return Err(refused(
+                        "a segment with its label hidden needs a `symbol`".into(),
+                    ));
+                }
+                segments.push(segment);
+            }
+            if segments.is_empty() {
+                return Err(refused("`segments` is empty".into()));
+            }
+            NativeKind::Segmented { segments }
+        }
+        "slider" => {
+            let (min, max) = range(0., 1.)?;
+            let ticks = lua.unpack::<Option<u32>>(given("ticks")?)?;
+            let snap = lua.unpack::<Option<bool>>(given("snap")?)?.unwrap_or(false);
+            if ticks.is_some_and(|ticks| ticks < 2) {
+                return Err(refused(
+                    "a slider's `ticks` count its ends: two or more".into(),
+                ));
+            }
+            if snap && ticks.is_none() {
+                return Err(refused(
+                    "`snap` stops a slider at its `ticks`: give them".into(),
+                ));
+            }
+            NativeKind::Slider {
+                min,
+                max,
+                ticks,
+                snap,
+            }
+        }
+        "stepper" => {
+            let (min, max) = range(0., 100.)?;
+            let step = number("step", 1.)?;
+            if !(step.is_finite() && step > 0.) {
+                return Err(refused("a stepper's step is positive".into()));
+            }
+            NativeKind::Stepper { min, max, step }
+        }
+        "button" => NativeKind::Button {
+            symbol: followed("symbol", Ty::Str)?,
+            style: match lua.unpack::<Option<String>>(given("style")?)?.as_deref() {
+                None | Some("glass") => ButtonStyle::Glass,
+                Some("prominent") => ButtonStyle::ProminentGlass,
+                Some(other) => {
+                    return Err(refused(format!(
+                        "unknown style `{other}`: one of glass, prominent"
+                    )));
+                }
+            },
+            press: heard("on_click")?,
+        },
+        other => {
+            return Err(refused(format!(
+                "unknown kind `{other}`: one of switch, checkbox, radio, segmented, slider, \
+                 stepper, button"
+            )));
+        }
+    };
+    let label_hidden = match kind {
+        NativeKind::Checkbox { .. } | NativeKind::Radio | NativeKind::Button { .. } => lua
+            .unpack::<Option<bool>>(given("label_hidden")?)?
+            .unwrap_or(false),
+        _ => false,
+    };
+    if label_hidden && matches!(kind, NativeKind::Button { symbol: None, .. }) {
+        return Err(refused(
+            "a button with its label hidden needs a `symbol`".into(),
+        ));
+    }
+    let value = match kind {
+        NativeKind::Button { .. } => None,
+        _ => Some(match given("value")? {
+            mlua::Value::Nil => return Err(refused(format!("a {name} needs a `value`"))),
+            mlua::Value::Function(shows) => Shown::Read(Readable::Function(shows)),
+            value => match (writable_state_of(&value), state_of(&value)) {
+                (Some(state), _) => Shown::Both(state),
+                (None, Some(state)) => Shown::Read(Readable::State(state)),
+                // A value it always shows: a state nothing writes.
+                (None, None) => {
+                    let value = lua.unpack::<Value>(value)?;
+                    Shown::Read(Readable::State(env(lua)?.runtime.signal(value)))
+                }
+            },
+        }),
+    };
+    let spec = NativeControlSpec {
+        kind,
+        value,
+        change: heard("on_change")?,
+        enabled: followed("enabled", Ty::Bool)?,
+        disabled: match table.get::<mlua::Value>("disabled")? {
+            // (A table: its styles while disabled, a box's own.)
+            mlua::Value::Nil | mlua::Value::Table(_) => None,
+            value => Some(source(lua, Ty::Bool, "disabled", value)?),
+        },
+        size: match table.get::<Option<String>>("size")?.as_deref() {
+            None | Some("regular") => ControlSize::Regular,
+            Some("mini") => ControlSize::Mini,
+            Some("small") => ControlSize::Small,
+            Some("large") => ControlSize::Large,
+            Some(other) => {
+                return Err(refused(format!(
+                    "unknown size `{other}`: one of mini, small, regular, large"
+                )));
+            }
+        },
+        tint: followed("tint", Ty::Color)?,
+        label: followed("label", Ty::Str)?,
+        label_hidden,
+    };
+    let read = read.into_inner();
+    for key in NATIVE_CONTROL_KEYS {
+        if !read.contains(key) && !table.get::<mlua::Value>(*key)?.is_nil() {
+            return Err(refused(format!("a {name} takes no `{key}`")));
+        }
+    }
+    Ok(spec)
 }
 /// A box of `DriveProps` dropped out of line, so what drops a node stays as
 /// small as with no such field: every node's drop inlines this one's check.
@@ -913,6 +1211,7 @@ impl Node {
             Kind::Svg { .. } => "svg",
             Kind::Canvas(..) => "canvas",
             Kind::Glass(_) => "glass",
+            Kind::NativeControl(_) => "native_control",
             #[cfg(feature = "scene3d")]
             Kind::Scene3d(_) => "scene3d",
             Kind::WebView(_) => "webview",
@@ -1476,6 +1775,8 @@ pub(crate) enum Kind {
         /// Only what this script (a plugin's name) contributes.
         from: Option<String>,
     },
+    /// `ui.native_control { ... }`: one of the system's controls.
+    NativeControl(Box<NativeControlSpec>),
     /// `ui.scene3d { … }`: a 3D scene (zgx-3d) in a GPU view. Last: one in
     /// the middle moves the others' discriminants, and what tests them for
     /// every node (`styled`) takes more instructions with the feature on, a

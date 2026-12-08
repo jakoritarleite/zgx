@@ -87,6 +87,7 @@ pub mod markdown;
 mod meter;
 mod modifiers;
 mod motion;
+mod native_menu;
 mod node;
 mod opens;
 mod paged;
@@ -5252,6 +5253,7 @@ impl ScriptHost {
             canvas::install,
         );
         lazy.ui(&["glass"], node::install_glass);
+        lazy.ui(&["native_control"], node::install_native_control);
         lazy.ui(&["map"], node::install_map);
         #[cfg(feature = "scene3d")]
         lazy.ui(
@@ -5308,6 +5310,7 @@ impl ScriptHost {
                 "badge",
                 "clipboard",
                 "load_font",
+                "native_menu",
                 "notify",
                 "open_files",
                 "open_folder",
@@ -5319,6 +5322,7 @@ impl ScriptHost {
             ],
             move |lua, ui| {
                 folder::install(lua, ui, platform.clone(), folders, access)?;
+                native_menu::install(lua, ui, platform.clone())?;
                 io::install(lua, ui, platform, picked, clipboard, files_allowed, fonts)
             },
         );

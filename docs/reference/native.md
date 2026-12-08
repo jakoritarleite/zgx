@@ -319,6 +319,117 @@ return ui.button {
 }
 ```
 
+### Native menus
+
+```luau
+ui.native_menu(menu: NativeMenu) -> Promise<string?>?
+```
+
+`ui.native_menu` shows a menu the system draws and tracks itself: on macOS an `NSMenu`, with the system's look, its keys (arrows, typing an item's name, Escape), VoiceOver, and room past the window's edges. The menu is data: items, and where it opens. It holds no handlers. The promise settles with the `id` of the item chosen, or with nil if the menu closed with none.
+
+It returns nil at once, with no promise, where the system shows no such menu: on Windows and Linux, headless, off-screen, and in a plugin. Draw `ui.menu` there, or return a `context_menu`'s items:
+
+```lua
+local chosen = ui.state("chosen", "nothing yet")
+local function pick(id: string, label: string): Node
+	return ui.menu_item { label, on_click = ui.set(chosen, id) }
+end
+return ui.div {
+	p = 24,
+	context_menu = function(e: PointerEvent)
+		local menu = ui.native_menu {
+			items = {
+				{ id = "rename", label = "Rename", shortcut = "F2" },
+				{ id = "pin", label = "Pinned", checked = true },
+				{ separator = true },
+				{ label = "Move to", submenu = { { id = "inbox", label = "Inbox" }, { id = "archive", label = "Archive" } } },
+				{ id = "delete", label = "Delete", shortcut = "cmd+backspace", image = "trash", destructive = true },
+			},
+			at = { x = e.x, y = e.y },
+		}
+		if not menu then
+			return { pick("rename", "Rename"), pick("delete", "Delete") }
+		end
+		menu:after(function(id: string?)
+			chosen:set(id or "nothing")
+		end)
+		return nil
+	end,
+	ui.text { "Right click: chose {chosen}" },
+}
+```
+
+| Item field | Type | What it does |
+| --- | --- | --- |
+| `id` | `string` | what the promise settles with when the item is chosen. No two items of a menu share one, its submenus' included |
+| `label` | `string` | its text |
+| `disabled` | `boolean?` | shown, not chosen |
+| `checked` | `boolean?` | a check mark before it |
+| `shortcut` | `string?` | keys shown beside it, as `cmd+shift+k`. They choose it while the menu is open; the menu binds nothing once it has closed |
+| `image` | `string?` | a system symbol before its text, by name (an SF Symbol: `"trash"`). One the system lacks shows none |
+| `destructive` | `boolean?` | shown in the system's red |
+| `badge` | `number \| string?` | a count (a whole number from zero) or a few words at its trailing edge, as Mail's unread counts (macOS 14's `NSMenuItemBadge`; an older system shows none) |
+| `submenu` | `{ NativeMenuItem }?` | the item opens these and has no `id` |
+| `separator` | `boolean?` | a rule; no other field |
+| `header` | `string?` | a group's title, not chosen; no other field |
+
+A menu opens `at = { x, y }`, its top left corner at that point of the window (a pointer event's `x` and `y`), or `over = rect` with `selected = id`, as a pop-up button's menu opens: over the control whose rectangle `rect` is (`ui.window_rect(el)`), at least as wide, the `selected` item's row centred on it (the first item that can be chosen where none is). Both are in the window's points, at any zoom.
+
+One menu shows at a time: asked for while one is open, `ui.native_menu` returns a promise of nil. The window goes on drawing under an open menu, and its timers and tasks run. A pointer press that opened the menu ends as it opens, since the system takes the release.
+
+## Native controls
+
+```luau
+ui.native_control(props: NativeControlProps) -> Node?
+```
+
+`ui.native_control` is one of the system's own controls, laid out as a node: on macOS AppKit's switch, checkbox, radio button, segmented control, slider, stepper or glass button (`NSSwitch`, `NSButton`, `NSSegmentedControl`, `NSSlider`, `NSStepper`), which the system draws and tracks, Liquid Glass on macOS 26. `kind` says which.
+
+It returns nil where nothing shows the system's controls: on Windows and Linux, and headless. Draw the control there. It leaves its table as it was, so the same props can describe both:
+
+```lua
+local wifi = ui.state("wifi", true)
+return ui.native_control { kind = "switch", label = "Wi-Fi", value = wifi }
+	or ui.checkbox { label = "Wi-Fi", value = wifi }
+```
+
+| Option | Type | Default | Kinds | |
+| --- | --- | --- | --- | --- |
+| `kind` | `"switch"`, `"checkbox"`, `"radio"`, `"segmented"`, `"slider"`, `"stepper"`, `"button"` | required | | which control (read once) |
+| `value` | a state, a function or a value | required | all but `button` | what it shows: a boolean (`switch`, `checkbox`, `radio`), the chosen segment counted from 1 (`segmented`, anything else for none), or a number (`slider`, `stepper`, held within `min` and `max`) |
+| `on_change` | `(value) -> ()` | none | all | what the user gave it: `true` or `false`, the segment's number, the number. A radio button only turns on; a button's is told nothing |
+| `on_click` | `() -> ()` | none | `button` | a press |
+| `enabled` | `boolean`, state or function | `true` | all | whether the user may change it. `disabled = true` (or a state or function) says the opposite, as on any node |
+| `size` | `"mini"`, `"small"`, `"regular"`, `"large"` | `"regular"` | all | the system's control size |
+| `tint` | a color, token, state or function | the system's accent | `slider`, `segmented`, `button` | a slider's filled track, the chosen segment, a button's glass. AppKit gives a switch, a checkbox, a radio button and a stepper no tint: they follow the accent colour of System Settings |
+| `label` | `string`, state or function | none | all | its name to assistive technology. A checkbox, a radio button and a button draw it as their title |
+| `label_hidden` | `boolean` | `false` | `checkbox`, `radio`, `button` | the `label` names it and isn't drawn: its box alone, or a button's `symbol` alone (which it then needs) |
+| `mixed` | `boolean`, state or function | `false` | `checkbox` | neither on nor off while true (a dash); a click then checks it (`on_change(true)`) |
+| `segments` | `{ string \| { label, symbol, label_hidden } }` | required | `segmented` | its segments, in order (read once): a title, or a table with a `label`, a `symbol` or both. `label_hidden = true` shows the symbol alone, the label still its name |
+| `min`, `max` | `number` | `0` and `1` (`slider`), `0` and `100` (`stepper`) | `slider`, `stepper` | its ends, `min < max` |
+| `step` | `number` | `1` | `stepper` | what an arrow steps it by |
+| `ticks` | `number` | none | `slider` | how many tick marks its track shows, its ends included: two or more |
+| `snap` | `boolean` | `false` | `slider` | its knob stops only at the `ticks` |
+| `symbol` | `string`, state or function | none | `button` | a system symbol beside its title, by name (an SF Symbol: `"arrow.clockwise"`). One the system lacks shows none |
+| `style` | `"glass"`, `"prominent"` | `"glass"` | `button` | clear glass, or glass in the accent colour (or `tint`): the one to press. Before macOS 26 a button has the system's push bezel |
+
+The rest of its table is a box's props (`id`, `w`, `h`, margins, `grow`, `opacity`...). A kind given another's option is refused with an error that says which (``a switch takes no `ticks` ``), on every platform: a mistake doesn't wait for a Mac.
+
+**Its value, both ways.** A writable state is followed and written: the user's change sets it, then `on_change` hears it, in one batch. A function, a state the script may only read, or a plain value is shown and never written: the user's change goes to `on_change`, and the control goes back to what it showed unless that changed what the function reads (a controlled input, as `ui.input`'s). A change the app makes isn't told to `on_change`, and one the user makes isn't put back in the view that made it: a slider doesn't stutter under the pointer.
+
+**Its size.** Without `w` or `h` it has the control's own size for its kind, `size`, title and segments (a regular switch on macOS 26 is 54 by 24 points). A slider has no width of its own and gets 100 points. Given a size, a slider, a segmented control and a button fill the box's width; the others keep their own at its leading edge, and each is centred in the height. It is cut to its box and 8 points around it (a knob's shadow), inside whatever clips its node: it scrolls, fades (`opacity`) and zooms with the window as the rest does.
+
+**The keyboard and assistive technology.** The system's view takes the pointer and nothing else: its node is the control to the keyboard and to VoiceOver, so each is read once. Tab reaches it; Space toggles a switch, a checkbox or a radio button and presses a button (Enter too); the arrows, Page Up and Down, Home and End move a slider and a stepper; a segmented control is one Tab stop whose arrows choose among its segments. Assistive technology hears a switch, a checkbox, a radio button, a radio group of its segments, a slider, a spin button or a button, its `label`, its value and whether it is disabled, and presses, sets and steps it.
+
+Where it can't go:
+
+- A popup (a popover's panel, a menu's) is a window of its own on macOS, which shows no native views: a control in one draws nothing, though its node is there for the keyboard and assistive technology. Draw the control in those.
+- A window drawn in software shows none either.
+- Over the control the pointer is the system's: the node's own pointer handlers and its `tooltip` hear nothing there, as over a web view.
+- It lies between zgx's base and overlay planes, as a web view does ([native surfaces](../native-surfaces.md)): what zgx draws over its box shows over it and takes the pointer.
+
+[`native_controls`](../../crates/zgx-script/examples/native_controls/app.luau) shows one of each bound to a state. In Rust, `zgx::native_control::native_control(control, on_event)` with a `NativeControl` (a `ControlKind`, `enabled`, a `ControlSize`, a `tint`) and a `ControlEvent` back; `zgx::native_control::hosted(&runtime)` says whether anything shows them.
+
 ## Example
 
 ```lua

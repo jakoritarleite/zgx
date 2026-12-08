@@ -804,12 +804,29 @@ mod macos {
         )
     }
 
+    /// macOS 26's glass for a panel (`NSGlassEffectView`), where the system
+    /// has it: what a menu's or a popover's panel is made of there. Hidden
+    /// from assistive technology: the popup's nodes are what speak.
+    fn glass_view(mtm: MainThreadMarker) -> Option<Retained<NSView>> {
+        let class = objc2::runtime::AnyClass::get(c"NSGlassEffectView")?;
+        let _ = mtm;
+        // SAFETY: `new` on an NSView subclass, on the main thread (`mtm`).
+        let view: Retained<NSView> = unsafe { msg_send![class, new] };
+        objc2_app_kit::NSAccessibility::setAccessibilityElement(&*view, false);
+        view.setHidden(true);
+        Some(view)
+    }
+
     /// A popup window: a borderless panel holding AppKit's material (when
     /// its popup wants it) under a view hosting a renderer's layer.
     struct Panel {
         window: Retained<NSPanel>,
         view: Retained<PopupView>,
         effect: Retained<NSVisualEffectView>,
+        /// The system's glass, shown instead of `effect` where there is one
+        /// and the panel's shape is a rounded box (an arrow's mask is the
+        /// material's alone).
+        glass: Option<Retained<NSView>>,
         material: Option<Material>,
         host: Retained<CALayer>,
         renderer: Option<GpuRenderer>,
@@ -882,6 +899,10 @@ mod macos {
                 layer.setMasksToBounds(true);
             }
             content.addSubview(&effect);
+            let glass = glass_view(mtm);
+            if let Some(glass) = &glass {
+                content.addSubview(glass);
+            }
             let view: Retained<PopupView> = {
                 let view = mtm.alloc::<PopupView>().set_ivars(Target::default());
                 // SAFETY: NSView's designated initializer, on a fresh
@@ -917,6 +938,7 @@ mod macos {
                 window,
                 view,
                 effect,
+                glass,
                 material: None,
                 host,
                 renderer: None,
@@ -959,19 +981,41 @@ mod macos {
             let zoom = self.view.ivars().zoom();
             let rect = super::window_rect(rect, zoom);
             match material.map(|material| material.zoomed(zoom)) {
-                None => self.effect.setHidden(true),
+                None => {
+                    self.effect.setHidden(true);
+                    if let Some(glass) = &self.glass {
+                        glass.setHidden(true);
+                    }
+                }
                 Some(material) => {
-                    self.effect.setMaterial(material.material);
-                    self.effect.setAlphaValue(material.alpha as f64);
                     let bounds = material.bounds();
-                    self.effect.setFrame(NSRect::new(
+                    let frame = NSRect::new(
                         NSPoint::new(
                             (bounds.x - rect.x) as f64,
                             // The container runs bottom-up.
                             (rect.y + rect.height - bounds.y - bounds.height) as f64,
                         ),
                         NSSize::new(bounds.width as f64, bounds.height as f64),
-                    ));
+                    );
+                    // macOS 26: the system's glass, for a rounded box.
+                    if let (Some(glass), None) = (&self.glass, material.arrow) {
+                        self.effect.setHidden(true);
+                        glass.setAlphaValue(material.alpha as f64);
+                        glass.setFrame(frame);
+                        // SAFETY: NSGlassEffectView's setter, on the main thread.
+                        unsafe {
+                            let _: () =
+                                msg_send![&**glass, setCornerRadius: material.radius as f64];
+                        }
+                        glass.setHidden(false);
+                        return;
+                    }
+                    if let Some(glass) = &self.glass {
+                        glass.setHidden(true);
+                    }
+                    self.effect.setMaterial(material.material);
+                    self.effect.setAlphaValue(material.alpha as f64);
+                    self.effect.setFrame(frame);
                     // A popover's arrow: the shape is a mask; else the
                     // layer's rounded corners cut it.
                     match material.arrow {
@@ -1034,6 +1078,9 @@ mod macos {
             // Shown again with its next popup's first frame, never this one's.
             transaction(|| self.host.setHidden(true));
             self.effect.setHidden(true);
+            if let Some(glass) = &self.glass {
+                glass.setHidden(true);
+            }
             self.material = None;
             self.rect = None;
             self.revision = None;

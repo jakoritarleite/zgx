@@ -77,6 +77,97 @@ impl ResolvedFolder {
     }
 }
 
+/// A menu the system shows over the window and tracks itself
+/// (`Platform::pop_up_menu`): macOS's `NSMenu`, with the system's look,
+/// keys and accessibility. It holds no handlers: the platform answers with
+/// the chosen item's `id`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PopUpMenu {
+    /// What it lists, top to bottom.
+    pub entries: Vec<MenuEntry>,
+    /// Where it opens.
+    pub placement: MenuPlacement,
+}
+
+/// One row of a `PopUpMenu`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuEntry {
+    /// An item to choose.
+    Item(MenuItem),
+    /// An item that opens a menu of its own, and is never the answer.
+    Submenu {
+        /// Its text.
+        label: String,
+        /// A system symbol before its text (`MenuItem::image`).
+        image: Option<String>,
+        /// Whether it opens.
+        enabled: bool,
+        /// What its menu lists.
+        entries: Vec<MenuEntry>,
+    },
+    /// A rule between groups.
+    Separator,
+    /// A group's title, which is not chosen.
+    Header(String),
+}
+
+/// An item of a `PopUpMenu` to choose.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuItem {
+    /// What the menu answers when it is chosen.
+    pub id: String,
+    /// Its text.
+    pub label: String,
+    /// Whether it can be chosen.
+    pub enabled: bool,
+    /// Whether it shows a check mark.
+    pub checked: bool,
+    /// The keys shown beside it. They choose it while the menu is open and
+    /// do nothing once it has closed: the app binds its own.
+    pub shortcut: Option<(crate::input::Key, crate::input::Modifiers)>,
+    /// A system symbol before its text, by name (macOS's SF Symbols:
+    /// `trash`). One the system does not have shows none.
+    pub image: Option<String>,
+    /// It deletes, or can't be undone: shown as the system shows such items.
+    pub destructive: bool,
+    /// What it shows at its trailing edge (macOS 14's badge). A system
+    /// without one shows none.
+    pub badge: Option<MenuBadge>,
+    /// A line under its text, smaller (macOS 14's subtitle). A system
+    /// without one shows none.
+    pub subtitle: Option<String>,
+}
+
+/// What a menu item shows at its trailing edge, after its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MenuBadge {
+    /// A count, which the system writes out.
+    Count(u32),
+    /// A few words.
+    Text(String),
+}
+
+/// Where a `PopUpMenu` opens, in the window's points.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuPlacement {
+    /// Its top left corner at a point: a context menu at the pointer.
+    At {
+        /// From the window's left edge.
+        x: f32,
+        /// From the window's top edge.
+        y: f32,
+    },
+    /// Over a control, as a pop-up button's menu: at least as wide as
+    /// `control`, with the item whose id is `selected` over it (the first
+    /// that can be chosen where none is).
+    Over {
+        /// The control's rectangle.
+        control: crate::scene::Rect,
+        /// The id of the item that sits over the control.
+        selected: Option<String>,
+    },
+}
+
 /// Why a notification was not shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotifyError {
@@ -335,6 +426,14 @@ pub trait Platform {
         let _ = badge;
         false
     }
+    /// Show `menu` as the system's own, tracked by the system: the id of
+    /// the item chosen, `None` if it closed with none. `None` at once where
+    /// the platform shows no such menu (anywhere but macOS, or off-screen):
+    /// the caller draws its own.
+    fn pop_up_menu(&self, menu: PopUpMenu) -> Option<Pending<Option<String>>> {
+        let _ = menu;
+        None
+    }
 }
 
 /// Which of the system's substitutions an editor asks for
@@ -408,6 +507,10 @@ pub fn unforwarded(wrap: impl FnOnce(PlatformService) -> PlatformService) -> Vec
     drop(w.notify(Notification::new("", "")));
     drop(w.next_notification_click());
     let _ = w.set_badge(None);
+    drop(w.pop_up_menu(PopUpMenu {
+        entries: Vec::new(),
+        placement: MenuPlacement::At { x: 0., y: 0. },
+    }));
     let heard = probe.heard.borrow();
     Probe::METHODS
         .iter()
@@ -423,7 +526,7 @@ struct Probe {
 }
 impl Probe {
     /// Every `Platform` method, in the trait's order.
-    const METHODS: [&'static str; 34] = [
+    const METHODS: [&'static str; 35] = [
         "clipboard_text",
         "set_clipboard_text",
         "primary_text",
@@ -458,6 +561,7 @@ impl Probe {
         "notify",
         "next_notification_click",
         "set_badge",
+        "pop_up_menu",
     ];
     fn heard(&self, method: &'static str) {
         self.heard.borrow_mut().push(method);
@@ -595,6 +699,10 @@ impl Platform for Probe {
     fn set_badge(&self, _: Option<&str>) -> bool {
         self.heard("set_badge");
         true
+    }
+    fn pop_up_menu(&self, _: PopUpMenu) -> Option<Pending<Option<String>>> {
+        self.heard("pop_up_menu");
+        None
     }
 }
 

@@ -48,6 +48,11 @@ fn anime_showcase_runs() {
 fn stream_runs() {
     runs("stream/app.luau", None);
 }
+/// Headless nothing hosts the system's controls: the drawn ones stand in.
+#[test]
+fn native_controls_runs() {
+    runs("native_controls/app.luau", None);
+}
 
 #[cfg(feature = "scene3d")]
 #[test]

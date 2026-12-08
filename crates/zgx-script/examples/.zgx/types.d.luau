@@ -989,6 +989,43 @@ export type FilePickerOptions = {
 	filters: { { any } }?,
 	multiple: boolean?,
 }
+-- An item of `ui.native_menu`: one to choose (`id` and `label`), one that
+-- opens a `submenu` (a `label`, no `id`), a rule (`separator = true`) or a
+-- group's title (`header`).
+export type NativeMenuItem = {
+	-- What the menu answers when this item is chosen: no two items of a
+	-- menu share one, its submenus' included.
+	id: string?,
+	label: string?,
+	disabled: boolean?,
+	-- A check mark before it.
+	checked: boolean?,
+	-- Keys shown beside it (`cmd+shift+k`). They choose it while the menu
+	-- is open and bind nothing once it has closed.
+	shortcut: string?,
+	-- A system symbol before its text, by name (macOS's SF Symbols:
+	-- "trash"). One the system lacks shows none.
+	image: string?,
+	-- It deletes, or can't be undone: shown in the system's red.
+	destructive: boolean?,
+	-- A count, or a few words, at its trailing edge (macOS 14 and later:
+	-- none before).
+	badge: (number | string)?,
+	submenu: { NativeMenuItem }?,
+	separator: boolean?,
+	header: string?,
+}
+-- `ui.native_menu`'s menu, and where it opens, in the window's points:
+-- `at` a point (a context menu at a pointer's `x`, `y`), or `over` a
+-- control's rectangle (`ui.window_rect(el)`) as a pop-up button's menu
+-- opens, at least as wide as it, the item whose id is `selected` over it
+-- (the first that can be chosen if none is).
+export type NativeMenu = {
+	items: { NativeMenuItem },
+	at: { x: number, y: number }?,
+	over: { x: number, y: number, width: number, height: number }?,
+	selected: string?,
+}
 -- `ui.open_folder`'s: a dialog's, and `remember`, a key the host keeps the
 -- folder under past the run (`ui.remembered_folder`).
 export type FolderPickerOptions = {
@@ -2636,10 +2673,6 @@ export type NodeProps = {
 	layer_on: Reactive<boolean>?,
 	-- Events.
 	on_click: (ClickHandler | Handler | Action)?,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: SoundProp?,
 	-- Primary pointer down and up.
 	on_press: (((e: PointerEvent) -> ...unknown) | Action)?,
 	on_release: (((e: PointerEvent) -> ...unknown) | Action)?,
@@ -3096,10 +3129,6 @@ export type Props = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -3424,7 +3453,6 @@ export type Props_layer_clock = boolean?
 export type Props_shader_clock = boolean?
 export type Props_layer_on = Reactive<boolean>?
 export type Props_on_click = (ClickHandler | Handler | Action)?
-export type Props_sound = SoundProp?
 export type Props_on_press = (((e: PointerEvent) -> ...unknown) | Action)?
 export type Props_on_release = (((e: PointerEvent) -> ...unknown) | Action)?
 export type Props_on_aux_click = (((e: AuxClickEvent) -> ...unknown) | Action)?
@@ -3811,10 +3839,6 @@ export type ContainerProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -4285,10 +4309,6 @@ export type GlassProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -4421,6 +4441,506 @@ export type GlassProps = {
 	-- Each corner's own, over `radius`: `{ tl, tr, br, bl }` or four numbers
 	-- (the drawn glass; macOS's system glass takes `radius`).
 	corners: Reactive<Corners>?,
+}
+-- A segment of a segmented `ui.native_control`: its title, or a table with
+-- a `label`, a system symbol by name (macOS's SF Symbols: "star") or both.
+-- `label_hidden = true` shows its symbol alone, its label still its name.
+export type NativeSegment = string | { read label: string?, read symbol: string?, read label_hidden: boolean? }
+-- `ui.native_control`'s control, over a box's props. `kind` says which of
+-- the system's it is; each kind takes its own of what follows, and one
+-- given another's is refused.
+export type NativeControlProps = {
+	-- Size and position.
+	w: Props_w,
+	h: Props_h,
+	min_w: Props_min_w,
+	max_w: Props_max_w,
+	min_h: Props_min_h,
+	max_h: Props_max_h,
+	w_full: Props_w_full,
+	h_full: Props_h_full,
+	aspect: Props_aspect,
+	absolute: Props_absolute,
+	relative: Props_relative,
+	top: Props_top,
+	left: Props_left,
+	inset_start: Props_inset_start,
+	inset_end: Props_inset_end,
+	right: Props_right,
+	bottom: Props_bottom,
+	-- Spacing.
+	p: Props_p,
+	px: Props_px,
+	py: Props_py,
+	pt: Props_pt,
+	pr: Props_pr,
+	pb: Props_pb,
+	pl: Props_pl,
+	ps: Props_ps,
+	pe: Props_pe,
+	m: Props_m,
+	mx: Props_mx,
+	my: Props_my,
+	mt: Props_mt,
+	mr: Props_mr,
+	mb: Props_mb,
+	ml: Props_ml,
+	ms: Props_ms,
+	me: Props_me,
+	gap: Props_gap,
+	gap_x: Props_gap_x,
+	gap_y: Props_gap_y,
+	-- Flex and grid.
+	direction: Props_direction,
+	dir: Props_dir,
+	grow: Props_grow,
+	shrink: Props_shrink,
+	basis: Props_basis,
+	flex_wrap: Props_flex_wrap,
+	wrap_reverse: Props_wrap_reverse,
+	items: Props_items,
+	justify: Props_justify,
+	self: Props_self,
+	content: Props_content,
+	grid: Props_grid,
+	display: Props_display,
+	cols: Props_cols,
+	rows: Props_rows,
+	areas: Props_areas,
+	flow: Props_flow,
+	area: Props_area,
+	grid_column: Props_grid_column,
+	grid_row: Props_grid_row,
+	col_start: Props_col_start,
+	row_start: Props_row_start,
+	col_span: Props_col_span,
+	row_span: Props_row_span,
+	col_span_full: Props_col_span_full,
+	row_span_full: Props_row_span_full,
+	overflow: Props_overflow,
+	overflow_x: Props_overflow_x,
+	overflow_y: Props_overflow_y,
+	z: Props_z,
+	-- Inside a scroll view, hold this far below its top as it scrolls past,
+	-- inside the parent (CSS's `position: sticky` with `top`).
+	sticky_top: Props_sticky_top,
+	hidden: Props_hidden,
+	invisible: Props_invisible,
+	-- Paint.
+	bg: Props_bg,
+	gradient: Props_gradient,
+	radial: Props_radial,
+	mask_gradient: Props_mask_gradient,
+	mask_radial: Props_mask_radial,
+	text_gradient: Props_text_gradient,
+	text_radial: Props_text_radial,
+	color: Props_color,
+	bg_image: Props_bg_image,
+	bg_fit: Props_bg_fit,
+	rounded: Props_rounded,
+	corners: Props_corners,
+	rounded_tl: Props_rounded_tl,
+	rounded_tr: Props_rounded_tr,
+	rounded_br: Props_rounded_br,
+	rounded_bl: Props_rounded_bl,
+	border: Props_border,
+	border_sides: Props_border_sides,
+	border_color: Props_border_color,
+	border_over: Props_border_over,
+	-- A function may return nil: a solid border.
+	border_dash: Props_border_dash,
+	border_style: Props_border_style,
+	outline: Props_outline,
+	outline_color: Props_outline_color,
+	outline_offset: Props_outline_offset,
+	outline_style: Props_outline_style,
+	outline_dash: Props_outline_dash,
+	shadow: Props_shadow,
+	text_shadow: Props_text_shadow,
+	drop_shadow: Props_drop_shadow,
+	inset_shadow: Props_inset_shadow,
+	opacity: Props_opacity,
+	brightness: Props_brightness,
+	contrast: Props_contrast,
+	saturate: Props_saturate,
+	hue_rotate: Props_hue_rotate,
+	sepia: Props_sepia,
+	invert: Props_invert,
+	blend: Props_blend,
+	blur: Props_blur,
+	backdrop_blur: Props_backdrop_blur,
+	fade: Props_fade,
+	fade_x: Props_fade_x,
+	fade_sides: Props_fade_sides,
+	fade_overflow: Props_fade_overflow,
+	zoom: Props_zoom,
+	zoom_fixed: Props_zoom_fixed,
+	clip_inset: Props_clip_inset,
+	clip_feather: Props_clip_feather,
+	layer: Props_layer,
+	object_position: Props_object_position,
+	fit: Props_fit,
+	image_rendering: Props_image_rendering,
+	slice: Props_slice,
+	decode: Props_decode,
+	dither: Props_dither,
+	characters: Props_characters,
+	cursor: Props_cursor,
+	-- Text.
+	text_size: Props_text_size,
+	weight: Props_weight,
+	bold: Props_bold,
+	italic: Props_italic,
+	align: Props_align,
+	font: Props_font,
+	wrap: Props_wrap,
+	truncate: Props_truncate,
+	lines: Props_lines,
+	line_height: Props_line_height,
+	letter_spacing: Props_letter_spacing,
+	-- Tabular figures: every digit the same width.
+	tabular: Props_tabular,
+	-- OpenType features (CSS's `font-feature-settings`): "ss01 cv02=3 liga=0",
+	-- a tag on, or `tag=value` (0 off). Replaces `tabular`: give "tnum" here too.
+	font_features: Props_font_features,
+	-- Underlined text (inherited, as CSS's `text-decoration`), and how far
+	-- below the baseline the line sits.
+	underline: Props_underline,
+	underline_offset: Props_underline_offset,
+	-- The language its text is in (HTML's `lang`, a BCP 47 tag: "ja",
+	-- "zh-TW"), inherited: Han characters take its fonts (a Chinese quote's
+	-- in a Japanese app), over the app's locale and a line's kana, and
+	-- assistive technology reads it in that language.
+	lang: Props_lang,
+	-- Its rounded box, where it is each frame, read by layer shaders asking
+	-- for this tag (`ui.layer_shader(src, { geometry = "tag" })`).
+	geometry: Props_geometry,
+	-- Transforms: after layout, about `origin` (fractions of the node).
+	x: Props_x,
+	y: Props_y,
+	scale: Props_scale,
+	scale_x: Props_scale_x,
+	scale_y: Props_scale_y,
+	rotate: Props_rotate,
+	skew: Props_skew,
+	skew_x: Props_skew_x,
+	skew_y: Props_skew_y,
+	rotate_x: Props_rotate_x,
+	rotate_y: Props_rotate_y,
+	perspective: Props_perspective,
+	origin: Props_origin,
+	-- The subtree's theme: a theme's name (`"zgx-light"`), or tokens to
+	-- override (`{ accent = "#e5484d" }`, with `theme = name` to start from).
+	theme: Props_theme,
+	-- Values the components and rows built in this subtree read with
+	-- `ui.use_context(name)`, as React's context gives them: a state, a
+	-- table, a function. Nearer ones win.
+	provide: Props_provide,
+	-- Identity, for selectors, refs and animations.
+	id: Props_id,
+	-- Space-separated class names.
+	class: Props_class,
+	-- Styles chosen from a `ui.variants` definition: `button { tone =
+	-- "ghost" }`, or the recipe itself for its defaults. The element's own
+	-- properties win over them.
+	variants: Props_variants,
+	ref: Props_ref,
+	focusable: Props_focusable,
+	-- `false`: a press on it (or anything inside it) leaves focus where it
+	-- is, as the web's `mousedown` with `preventDefault()`; its clicks still
+	-- come. A list hanging from a field: its rows and tabs take clicks, the
+	-- field keeping the keys and its caret.
+	focus_on_press: Props_focus_on_press,
+	-- While focus is in it, every key goes to what is focused: no shortcut
+	-- or menu item takes one (a field recording a shortcut). As focus
+	-- leaves, shortcuts work again.
+	capture_keys: Props_capture_keys,
+	-- What assistive technology takes it for (ARIA's `role`), instead of
+	-- what it is: a clickable row as an "option", a row of buttons as a
+	-- "toolbar". It keeps what it does.
+	role: Props_role,
+	-- A section title of this level, 1 to 6 (`h1`…`h6`): screen readers
+	-- list headings and move between them.
+	heading: Props_heading,
+	-- Internal, subject to change: a tree item's depth, 1 for the top
+	-- (`aria-level`), as virtualised rows are flat siblings a reader can't
+	-- infer it from. A state or function is followed: a row moved into
+	-- another branch is read at its new depth without a rebuild.
+	level: Props_level,
+	-- Whether this option, tab or item is the chosen one (`aria-selected`).
+	selected: Props_selected,
+	-- Whether a switch, checkbox or radio of the app's own is on
+	-- (`aria-checked`), and whether what a control opens shows
+	-- (`aria-expanded`): a custom disclosure's.
+	checked: Props_checked,
+	expanded: Props_expanded,
+	-- Whether a toggle button of the app's own is pressed (`aria-pressed`):
+	-- a toolbar's bold. It reads as a toggle button with its state.
+	pressed: Props_pressed,
+	-- Announce changes to the text in it (`aria-live`): a count, a "Sent"
+	-- note, a message arriving.
+	live: Props_live,
+	-- Read after its name, as a hint (`aria-description`); a state or a
+	-- function follows what it says (a sheet grabber's "expand" or "collapse").
+	description: Props_description,
+	-- What it reads as besides its name (`aria-valuetext`): a slider's value
+	-- in words, or any element's, as a Settings row's detail.
+	value_text: Props_value_text,
+	-- What is wrong with its value (`aria-invalid`), followed: nil while it
+	-- is fine. Assistive technology hears it with the field.
+	error: Props_error,
+	-- Left out of the accessibility tree with what it holds (`aria-hidden`):
+	-- decoration, or what is said elsewhere.
+	aria_hidden: Props_aria_hidden,
+	-- While it shows, assistive technology reads it alone, not what lies behind
+	-- it (aria-modal): a sheet or dialog the app builds itself.
+	aria_modal: Props_aria_modal,
+	-- One Tab stop for the focusable things inside; the arrows along this
+	-- axis (and Home, End) move among them, as ARIA's composite widgets
+	-- behave. `role = "listbox"` is vertical, "toolbar" and "tablist"
+	-- horizontal, without asking.
+	focus_group: Props_focus_group,
+	-- A press on it (or on what inside takes no input) moves the window; a
+	-- double click zooms it. Buttons and inputs inside keep their clicks.
+	-- CSS pointer-events: "none" (or false) lets the pointer through to what
+	-- is under the node (presses, hover, the wheel, drops, a native view);
+	-- descendants with handlers still take it. A state or function follows.
+	pointer_events: Props_pointer_events,
+	-- "target": while `x`, `y`, `scale`, `rotate` or `opacity` animate
+	-- (`ui.tween`, `ui.spring`, `anime`) or a layout animation moves it, it and what
+	-- it holds take clicks and hover where they're going, not where they
+	-- show. "shown" (the default) hits where it shows.
+	hit: Props_hit,
+	window_drag: Props_window_drag,
+	-- A hook plugins target (`ui.contribute { target = "hook:name" }`):
+	-- a stable point the app declares. `false` keeps every plugin off the
+	-- element (a password field, a destructive confirm), as `private` does.
+	hook: Props_hook,
+	private: Props_private,
+	-- The pointer selects the text in it and everything it holds, as on a
+	-- web page (CSS `user-select: text`): drag, double/triple press, Shift,
+	-- ⌘A / Ctrl+A, ⌘C / Ctrl+C. `false` keeps a part out. Off unless set.
+	selectable: Props_selectable,
+	-- A selectable node's highlight and selected-text colours (CSS
+	-- `::selection`), over the theme's `$selection` and `$selection.text`
+	-- tokens; a state or function follows.
+	selection_color: Props_selection_color,
+	selected_text_color: Props_selected_text_color,
+	selection_radius: Props_selection_radius,
+	-- Shown over it while the pointer rests on it (after 300 ms; at once
+	-- within a second of another): text in the theme's look, or a node of
+	-- the app's own. Above it, centred, unless `tooltip_placement` says.
+	tooltip: Props_tooltip,
+	tooltip_placement: Props_tooltip_placement,
+	-- A hover card the pointer can move into and click in: it stays while
+	-- the pointer is over the node or the card.
+	tooltip_interactive: Props_tooltip_interactive,
+	-- Milliseconds the pointer rests before it shows (300; once one
+	-- shows, the next shows at once). Keyboard focus shows it too.
+	tooltip_delay: Props_tooltip_delay,
+	-- A condition (true disables), or the styles it shows while disabled.
+	disabled: Props_disabled,
+	-- Internal, subject to change: whether it looks disabled (a control is
+	-- dimmed while disabled unless it styles itself). `false` keeps it as it
+	-- is; a state or function decides as it changes (a sending button stays
+	-- disabled but keeps its ink). It stays disabled to input and assistive
+	-- technology either way.
+	dim: Props_dim,
+	hover: Props_hover,
+	active: Props_active,
+	focus: Props_focus,
+	-- Its descendants' `queries` read its size, as CSS's `container-type`.
+	-- Its content doesn't size its width: give it one, a percentage or
+	-- `grow`, or let its parent stretch it.
+	container: Props_container,
+	-- Styles while the container above is within bounds, as CSS
+	-- `@container` rules, in order (the last that holds wins): `{ {
+	-- min_width = 900, style = { hidden = false } } }`. They follow its size
+	-- as layout changes it, in that frame, without running the script.
+	queries: Props_queries,
+	-- Size animation ("height", "width", "size"; `true` is "height") or
+	-- position animation ("position"). A `layout_id` node mounting as
+	-- another with the same id unmounts (or while it is mounted) moves and
+	-- scales from that one's box.
+	layout: Props_layout,
+	layout_id: Props_layout_id,
+	layout_ease: Props_layout_ease,
+	-- Milliseconds.
+	layout_duration: Props_layout_duration,
+	layout_enter: Props_layout_enter,
+	layout_clip: Props_layout_clip,
+	-- The content shows through the bitmap's alpha: `mask = bitmap`, or
+	-- `{ bitmap, w = …, h = …, x = …, y = …, sweep = … }`.
+	mask: Props_mask,
+	bg_shader: Props_bg_shader,
+	-- Up to four vec4s: lists of numbers, or colors (0 to 1).
+	shader_params: Props_shader_params,
+	-- The subtree, cached as a layer, composites through it: each pixel of
+	-- the box passes through its `layer` function.
+	layer_shader: Props_layer_shader,
+	-- Up to four vec4s: lists of numbers, or colors (0 to 1).
+	layer_params: Props_layer_params,
+	-- How many points past the box the layer shader paints (a glow, a ripple): cut by the clips around the node, not its own.
+	layer_bleed: Props_layer_bleed,
+	-- How many points past the box and bleed its `zgx_backdrop(p)` reads.
+	layer_reach: Props_layer_reach,
+	-- The engine steps the layer shader's time on the frame clock while the node shows and it's not reduced motion: no script per step.
+	layer_clock: Props_layer_clock,
+	-- The same for a `bg_shader`'s time.
+	shader_clock: Props_shader_clock,
+	-- While false: no layer shader, no layer, no clock.
+	layer_on: Props_layer_on,
+	-- Primary pointer down and up.
+	on_press: Props_on_press,
+	on_release: Props_on_release,
+	-- The middle (or another extra) button pressed and released on it: a
+	-- browser tab closes on it, a link opens in the background.
+	on_aux_click: Props_on_aux_click,
+	-- The primary button clicked twice on one spot, as the DOM's `dblclick`.
+	on_double_click: Props_on_double_click,
+	-- Back or forward on the platform's gesture over it (a trackpad's swipe
+	-- between pages, where nothing under the fingers scrolls that way).
+	on_navigate: Props_on_navigate,
+	-- On a `selectable` region: what a copy out of it (⌘C, the Edit menu,
+	-- its context menu) puts on the clipboard. Handed the selection's text
+	-- and HTML and, for each text node it spans in order, the id of the
+	-- element it is in (`false` for none); returns `{ text, html, types }`, or nil
+	-- for the selection's own.
+	on_copy: Props_on_copy,
+	-- Files dropped on it from outside the window (Finder, Explorer): the
+	-- innermost node with one takes them.
+	on_file_drop: Props_on_file_drop,
+	-- Files dragged from outside the window come over it (true), then
+	-- leave, are dropped or the drag ends (false).
+	on_file_hover: Props_on_file_hover,
+	on_hover: Props_on_hover,
+	on_pointer_move: Props_on_pointer_move,
+	-- It took the pointer's lock (`el:lock_pointer()`: true) or lost it
+	-- (false): let go, Escape, the window losing focus, or another took it.
+	on_pointer_lock: Props_on_pointer_lock,
+	-- Return true to consume the key.
+	on_key: Props_on_key,
+	on_key_up: Props_on_key_up,
+	on_focus: Props_on_focus,
+	on_blur: Props_on_blur,
+	-- Return true to take the gesture from the scroll views around it.
+	on_wheel: Props_on_wheel,
+	on_pinch: Props_on_pinch,
+	-- Its zoom, bound to this state: Control-wheel or a pinch over it zooms it (0.25 to 5).
+	zoomable: Props_zoomable,
+	on_mount: Props_on_mount,
+	-- When layout gives it a new size, and at its first layout.
+	on_resize: Props_on_resize,
+	-- When any of it comes into view or all of it leaves (inside every
+	-- clip and scroll viewport above it), and at its first layout: for
+	-- building what only matters on screen. Told once a frame, before
+	-- paint, as an IntersectionObserver: a handler in the same frame reads
+	-- the frame before's; an element's `x`, `y`, `width` and `height` are
+	-- read fresh.
+	on_visible: Props_on_visible,
+	-- With `on_visible`: in view once any of it comes within this many
+	-- points of showing (an IntersectionObserver's `rootMargin`), to build
+	-- what is about to scroll in before it does.
+	visible_margin: Props_visible_margin,
+	-- Drag and drop within the window. Payloads are what `on_drag`
+	-- returns: the script's own plain values, so they are `any` here.
+	-- A source: `on_drag` returns the payload once the pointer moves 4
+	-- points; `drag_preview` builds what follows the pointer.
+	on_drag: Props_on_drag,
+	drag_preview: Props_drag_preview,
+	-- Where the preview goes: its point `drag_preview_anchor` (fractions
+	-- of its size, `{ 0.5, 0 }` its top middle) `drag_preview_offset`
+	-- points from the pointer. `{ 0.5, 0 }` and `{ 0, 16 }` hang it below
+	-- the pointer, leaving what the drag is over in view; without either,
+	-- it keeps the grab point under the pointer.
+	drag_preview_anchor: Props_drag_preview_anchor,
+	drag_preview_offset: Props_drag_preview_offset,
+	on_drag_end: Props_on_drag_end,
+	-- What the drag carries to other apps as it leaves the window (macOS):
+	-- Finder takes files, Mail text, a browser links.
+	drag_export: Props_drag_export,
+	-- Released outside every window of the app (macOS): a tab torn off its
+	-- window. `grab_x`/`grab_y` are where the source was held.
+	on_drag_outside: Props_on_drag_outside,
+	-- The drag moves its window instead, with no preview (macOS): a
+	-- window's only tab. Dropped on another window's destination it drops
+	-- there; elsewhere the window stays where it was let go.
+	drag_moves_window: Props_drag_moves_window,
+	-- A destination: `drop_when` filters payloads (default: all).
+	drop_when: Props_drop_when,
+	on_drag_over: Props_on_drag_over,
+	on_drag_leave: Props_on_drag_leave,
+	on_drop: Props_on_drop,
+	-- Spring-loading: an accepted drag has rested on it for the system's
+	-- delay (0.5 s by default), or Space was pressed. Open what it stands
+	-- for (show a tab); return `false` to decline. Once per stay.
+	on_drag_spring: Props_on_drag_spring,
+	-- A secondary click (control-click on macOS) shows the returned
+	-- `menu_item`s, `submenu`s and separators as a menu at the pointer;
+	-- returning nil (or nothing) shows none.
+	context_menu: Props_context_menu,
+	-- The context menu panel's look: bg, rounded, p, gap, backdrop_blur,
+	-- border, shadow, w, …
+	context_menu_style: Props_context_menu_style,
+	-- Open the context menu under the node, from its left edge (a tab's),
+	-- rather than at the pointer.
+	context_menu_below: Props_context_menu_below,
+	-- Internal, subject to change: kept saying whether its context menu
+	-- shows (true as it opens; false as it closes, however it does: Escape,
+	-- a pick, a click outside, Tab, the window losing focus). Written false,
+	-- the menu closes: a floating panel hides while the menu shows.
+	context_menu_open: Props_context_menu_open,
+	[number]: never,
+	kind: "switch" | "checkbox" | "radio" | "segmented" | "slider" | "stepper" | "button",
+	-- What it shows: a boolean (a switch, a checkbox, a radio button), the
+	-- chosen segment's place counted from 1 (a segmented control), or a
+	-- number (a slider, a stepper). Required, but for a button, which has
+	-- none. A state, both ways: followed, and written as the user changes
+	-- the control. A function is shown (as a value is, and a state a
+	-- plugin may only read), a change going to `on_change` alone, the
+	-- control showing the function's answer again until what it reads
+	-- changes.
+	value: (State<boolean> | State<number> | (() -> boolean | number) | boolean | number)?,
+	-- What the user gave it, by pointer, key or assistive technology,
+	-- after a state `value` was written. A button's press: no value.
+	on_change: ((value: any) -> ...unknown)?,
+	-- A button's press, as a drawn button's.
+	on_click: (() -> ...unknown)?,
+	-- Whether the user may change it: dimmed while not. `disabled` says
+	-- the opposite; either turns it off.
+	enabled: Reactive<boolean>?,
+	-- Which of the system's control sizes: "regular" unless given.
+	size: ("mini" | "small" | "regular" | "large")?,
+	-- A colour in place of the system's accent, where the control takes
+	-- one: a slider's filled track, a segmented control's chosen segment,
+	-- a button's glass. A switch, a checkbox, a radio button and a stepper
+	-- take none: they follow the system's accent.
+	tint: Reactive<Color>?,
+	-- Its name to assistive technology; a checkbox, a radio button and a
+	-- button draw it as their title.
+	label: Label?,
+	-- A checkbox, a radio button or a button that doesn't draw its `label`,
+	-- which still names it: its box, or its `symbol`, alone.
+	label_hidden: boolean?,
+	-- A checkbox neither on nor off while true.
+	mixed: Reactive<boolean>?,
+	-- A segmented control's segments, in order (read once).
+	segments: { read [number]: NativeSegment }?,
+	-- A slider's ends (0 and 1 unless given) or a stepper's (0 and 100).
+	min: number?,
+	max: number?,
+	-- What an arrow of a stepper steps by: 1 unless given.
+	step: number?,
+	-- How many tick marks a slider's track shows, its ends counted.
+	ticks: number?,
+	-- A slider's knob stops at its tick marks alone.
+	snap: boolean?,
+	-- A button's system symbol by name (macOS's SF Symbols: "plus"),
+	-- before its title or alone.
+	symbol: Reactive<string>?,
+	-- A button's glass: "glass" (clear, the default) or "prominent" (the
+	-- accent's, or `tint`'s).
+	style: ("glass" | "prominent")?,
 }
 export type ScrollProps = {
 	-- Size and position.
@@ -4768,10 +5288,6 @@ export type ScrollProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -5268,10 +5784,6 @@ export type TextProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -5727,10 +6239,6 @@ export type MarkdownViewProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -6288,10 +6796,6 @@ export type RichProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -6741,10 +7245,6 @@ export type ImageProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -7211,10 +7711,6 @@ export type SvgProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -7792,10 +8288,6 @@ export type Scene3DProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -8268,10 +8760,6 @@ export type CanvasProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -8753,10 +9241,6 @@ export type CheckboxProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -9216,10 +9700,6 @@ export type InputProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -9843,10 +10323,6 @@ export type ProgressProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -10294,10 +10770,6 @@ export type SliderProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -10766,10 +11238,6 @@ export type SegmentedProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -11231,10 +11699,6 @@ export type StepperProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -11697,10 +12161,6 @@ export type DisclosureProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -12174,10 +12634,6 @@ export type AccordionProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -12625,10 +13081,6 @@ export type SectionProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -13101,10 +13553,6 @@ export type SeparatorProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -13560,10 +14008,6 @@ export type TabsProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -14041,10 +14485,6 @@ export type TreeProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -14518,10 +14958,6 @@ export type DataGridProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -14991,10 +15427,6 @@ export type CalendarProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -15457,10 +15889,6 @@ export type DatePickerProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -15921,10 +16349,6 @@ export type TimeFieldProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -16384,10 +16808,6 @@ export type ComboboxProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -16855,10 +17275,6 @@ export type CommandPaletteProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -17314,10 +17730,6 @@ export type SelectProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -17780,10 +18192,6 @@ export type SplitProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -18302,10 +18710,6 @@ export type ListProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -18855,10 +19259,6 @@ export type LayerProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -19328,10 +19728,6 @@ export type ModalProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -19819,10 +20215,6 @@ export type PopoverProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -20316,10 +20708,6 @@ export type MenuItemProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -20778,10 +21166,6 @@ export type SubmenuProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -21260,10 +21644,6 @@ export type WebViewProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -21739,10 +22119,6 @@ export type TerminalProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -22193,10 +22569,6 @@ export type SlotProps = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -22307,7 +22679,7 @@ export type SlotProps = {
 -- offer.
 -- The hooks this app declares (`hook = "…"`).
 export type HookName = "toolbar.add"
-export type HookTarget = "#add" | "#all-clear" | "#api" | "#app" | "#appearance" | "#area_" | "#attach" | "#back" | "#ball" | "#banner" | "#bar" | "#board" | "#body" | "#budget" | "#buffer_menu" | "#busy" | "#button" | "#c1" | "#cancel" | "#cargo" | "#catalog" | "#chime" | "#city" | "#clear" | "#close-settings" | "#components" | "#compose" | "#composer" | "#confirm-remove" | "#copies" | "#copy_env" | "#ctx" | "#customer" | "#dark" | "#day" | "#delete" | "#docs" | "#documents" | "#done" | "#draft" | "#drawing" | "#drop-hint" | "#dropdown_catcher" | "#due" | "#duplicate" | "#editor" | "#ellipse" | "#emoji" | "#empty" | "#export_menu" | "#failure" | "#field-fill" | "#field-name" | "#file" | "#files" | "#filters" | "#find" | "#find-bar" | "#find-case" | "#find-close" | "#find-count" | "#find-next" | "#find-previous" | "#fit_frame" | "#focus" | "#folders" | "#forward" | "#frame_card" | "#frame_title" | "#frame_trace" | "#fruit" | "#g" | "#glyphs" | "#groceries" | "#guide" | "#highlight_" | "#id" | "#inbox" | "#inspector" | "#keep" | "#knob" | "#latest" | "#live" | "#load-error" | "#loading" | "#logs_menu" | "#m1" | "#m2" | "#main" | "#media" | "#menu_catcher" | "#menu_dim" | "#menu_layer" | "#messages" | "#model" | "#more_menu" | "#muffle" | "#mute" | "#n" | "#new" | "#new-tab" | "#next" | "#next_frame" | "#notes" | "#notifications" | "#o" | "#open" | "#open-dialog" | "#open-palette" | "#open-settings" | "#orbs" | "#orders" | "#other" | "#overlay_" | "#overlays_button" | "#overlays_hide_all" | "#overlays_menu" | "#pad" | "#palette" | "#panes" | "#pay" | "#plot" | "#prev_frame" | "#previous" | "#profiler" | "#range" | "#readme" | "#receive" | "#reconnect" | "#record" | "#record_start" | "#record_toggle" | "#rect" | "#redo" | "#refresh" | "#reload" | "#remove-error" | "#replace" | "#replace-all" | "#replace-one" | "#reply" | "#result_" | "#retry" | "#return" | "#revert" | "#role" | "#rows" | "#rtl" | "#runner" | "#runtime_menu" | "#s" | "#save" | "#save-error" | "#scene" | "#scroller" | "#search" | "#search_input" | "#search_menu" | "#select" | "#send" | "#settings" | "#ship" | "#sidebar" | "#sketch" | "#sliders" | "#snapping" | "#soft" | "#span_" | "#span_tooltip" | "#spans" | "#spins" | "#src" | "#stamp" | "#start" | "#state-" | "#status" | "#status-bar" | "#status-caret" | "#status-language" | "#status-message" | "#status-wrap" | "#status_bar" | "#status_buffer" | "#status_logs" | "#stop" | "#subject" | "#tab_placeholder" | "#target_button" | "#task" | "#tasks" | "#team" | "#tempo" | "#theme" | "#thinking" | "#thread-body" | "#thread-subject" | "#timeline" | "#title" | "#title_bar" | "#toast" | "#toast-error" | "#toasts" | "#toggle-dark" | "#toggle-rtl" | "#toolbar" | "#tooltip_" | "#total" | "#track" | "#transcript" | "#typing" | "#undo" | "#view-menu" | "#volume" | "#welcome" | "#zoom" | "#zoom-in" | "#zoom-out" | "hook:toolbar.add" | ".bar" | ".dot" | ".row" | ".scoped" | ".sq" | ".word"
+export type HookTarget = "#add" | "#again" | "#all-clear" | "#api" | "#app" | "#appearance" | "#area_" | "#attach" | "#back" | "#ball" | "#banner" | "#bar" | "#board" | "#body" | "#budget" | "#buffer_menu" | "#busy" | "#button" | "#c1" | "#cancel" | "#cargo" | "#catalog" | "#chime" | "#city" | "#clear" | "#close-settings" | "#components" | "#compose" | "#composer" | "#confirm-remove" | "#copies" | "#copy_env" | "#ctx" | "#customer" | "#dark" | "#day" | "#delete" | "#docs" | "#documents" | "#done" | "#draft" | "#drawing" | "#drop-hint" | "#dropdown_catcher" | "#due" | "#duplicate" | "#editor" | "#ellipse" | "#emoji" | "#empty" | "#export_menu" | "#failure" | "#field-fill" | "#field-name" | "#file" | "#files" | "#filters" | "#find" | "#find-bar" | "#find-case" | "#find-close" | "#find-count" | "#find-next" | "#find-previous" | "#fit_frame" | "#focus" | "#folders" | "#forward" | "#frame_card" | "#frame_title" | "#frame_trace" | "#fruit" | "#g" | "#glyphs" | "#groceries" | "#guide" | "#highlight_" | "#id" | "#inbox" | "#inspector" | "#keep" | "#knob" | "#latest" | "#live" | "#load-error" | "#loading" | "#logs_menu" | "#m1" | "#m2" | "#main" | "#media" | "#menu_catcher" | "#menu_dim" | "#menu_layer" | "#messages" | "#model" | "#more_menu" | "#muffle" | "#mute" | "#n" | "#new" | "#new-tab" | "#next" | "#next_frame" | "#notes" | "#notifications" | "#o" | "#open" | "#open-dialog" | "#open-palette" | "#open-settings" | "#orbs" | "#orders" | "#other" | "#overlay_" | "#overlays_button" | "#overlays_hide_all" | "#overlays_menu" | "#pad" | "#palette" | "#panes" | "#pay" | "#plot" | "#prev_frame" | "#previous" | "#profiler" | "#range" | "#readme" | "#receive" | "#reconnect" | "#record" | "#record_start" | "#record_toggle" | "#rect" | "#redo" | "#refresh" | "#reload" | "#remember" | "#remove-error" | "#replace" | "#replace-all" | "#replace-one" | "#reply" | "#result_" | "#retry" | "#return" | "#revert" | "#role" | "#rows" | "#rtl" | "#runner" | "#runtime_menu" | "#s" | "#save" | "#save-error" | "#scene" | "#scroller" | "#search" | "#search_input" | "#search_menu" | "#select" | "#send" | "#settings" | "#ship" | "#sidebar" | "#sketch" | "#sliders" | "#snapping" | "#soft" | "#span_" | "#span_tooltip" | "#spans" | "#spins" | "#src" | "#stamp" | "#start" | "#state-" | "#status" | "#status-bar" | "#status-caret" | "#status-language" | "#status-message" | "#status-wrap" | "#status_bar" | "#status_buffer" | "#status_logs" | "#stop" | "#subject" | "#summary" | "#tab_placeholder" | "#target_button" | "#task" | "#tasks" | "#team" | "#tempo" | "#theme" | "#thinking" | "#thread-body" | "#thread-subject" | "#timeline" | "#title" | "#title_bar" | "#toast" | "#toast-error" | "#toasts" | "#toggle-dark" | "#toggle-rtl" | "#toolbar" | "#tooltip_" | "#total" | "#track" | "#transcript" | "#typing" | "#undo" | "#view" | "#view-menu" | "#volume" | "#welcome" | "#wifi" | "#zoom" | "#zoom-in" | "#zoom-out" | "hook:toolbar.add" | ".bar" | ".dot" | ".row" | ".scoped" | ".sq" | ".word"
 -- A target inside others (`"#sidebar >> .session-row"`): any text, since a
 -- chain's parts combine freely; `zgx lint` checks each `#id` and `hook:`.
 export type HookChain = string
@@ -22698,10 +23070,6 @@ export type EachOptions = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -23167,10 +23535,6 @@ export type PresenceOptions = {
 	layer_on: Props_layer_on,
 	-- Events.
 	on_click: Props_on_click,
-	-- What plays on the `ui` bus as it's activated (a press, Enter or
-	-- Space, assistive technology's), before `on_click` (zgx-script's
-	-- `audio` feature).
-	sound: Props_sound,
 	-- Primary pointer down and up.
 	on_press: Props_on_press,
 	on_release: Props_on_release,
@@ -23717,6 +24081,12 @@ declare ui: {
 	-- A count on the app's icon (the Dock's, the taskbar's, a dock's);
 	-- 0 or nil takes it off. Whether the system shows one.
 	badge: (count: number | string | nil) -> boolean,
+	-- A menu the system shows and tracks itself (macOS's own, with its
+	-- look, keys and accessibility): a promise of the chosen item's `id`,
+	-- or of nil if it closed with none. Nil at once, no promise, where the
+	-- system shows none (not macOS, no window, a plugin): draw `ui.menu`.
+	-- One at a time: asked while one is open, it answers a promise of nil.
+	native_menu: (menu: NativeMenu) -> Promise<string?>?,
 	-- A file the user picked, read off the main thread: a promise of its
 	-- text, or with `base64 = true` of every byte in base64 (a picture).
 	read_file: (file: File | string, opts: { base64: boolean? }?) -> Promise<string>,
@@ -23777,6 +24147,12 @@ declare ui: {
 	layer_shader: (source: string, opts: LayerShaderOptions?) -> LayerShader,
 	-- A box of glass: macOS 26's own where it can be, drawn elsewhere.
 	glass: (opts: GlassProps) -> Node,
+	-- One of the system's own controls, which it draws and tracks in the
+	-- window (macOS's: Liquid Glass on macOS 26): a switch, a checkbox, a
+	-- radio button, a segmented control, a slider, a stepper or a glass
+	-- button. Nil where nothing shows them (not macOS): draw the control
+	-- instead.
+	native_control: (props: NativeControlProps) -> Node?,
 	-- Sorts `list` in place, stably, by a field of each item (`"price"`) or
 	-- a function of it (called once an item); returns it. Use it over
 	-- `table.sort` with a comparator for long lists: that calls Luau some
@@ -24522,207 +24898,6 @@ declare extern type Scope with
 	function revert(self): ()
 end
 export type EaseMaker = (...number) -> AnimeEase
-
----------------------------------------------------------------------------
--- Sound (`audio`, zgx-script's `audio` feature; docs/reference/audio.md).
-
-export type Curve = "linear" | "equal_power" | "exponential"
--- Seconds, in straight steps, or along a curve.
-export type Fade = number | { seconds: number, curve: Curve? }
-
--- `audio.sound`'s: decoded on a thread of its own.
-declare extern type Sound with
-	ready: ReadOnlyState<boolean>
-	-- Why it couldn't be loaded, or nil.
-	error: ReadOnlyState<string?>
-	-- Seconds, once ready (else 0).
-	duration: number
-	-- This sound for `sound =`, at its own level and pitch.
-	function with(self, opts: { gain: number?, pitch: number? }?): SoundWith
-end
-
--- `sound:with { … }`'s: a sound for `sound =`, at a level and pitch.
-declare extern type SoundWith with
-end
-
--- `audio.choose(f)`'s: for `sound =`, `f` called as its control is
--- activated, answering the sound to play, or none.
-declare extern type SoundChoice with
-end
-
-export type SoundOptions = {
-	-- false: it loads at its first play.
-	preload: boolean?,
-}
-
-export type PlayOptions = {
-	-- A bus's name or the bus: `"world"` for `audio.play`, `"music"` for
-	-- `audio.music`.
-	bus: (string | Bus)?,
-	gain: Reactive<number>?,
-	-- -1 left to 1 right, as a balance.
-	pan: Reactive<number>?,
-	-- Speed and pitch together: 2 is an octave up.
-	pitch: Reactive<number>?,
-	-- A time on `audio.now()`'s clock: it starts on that exact frame.
-	at: number?,
-	loop: boolean?,
-	-- Seconds into the sound: an intro, then the loop between them.
-	loop_start: number?,
-	loop_end: number?,
-	-- Kept over lower priorities when 64 voices play.
-	priority: number?,
-	fade_in: Fade?,
-}
-
-declare extern type Voice with
-	-- True until it has ended or been stopped.
-	playing: ReadOnlyState<boolean>
-	-- Fades out and stops (5 ms if not given).
-	function stop(self, seconds: number?): ()
-	function fade(self, gain: number, seconds: number, curve: Curve?): ()
-	function gain(self, value: Reactive<number>): ()
-	function pan(self, value: Reactive<number>): ()
-	function pitch(self, value: Reactive<number>): ()
-	-- The same voice, for the next call to land on that frame.
-	function at(self, time: number): Voice
-	-- Fades this voice out (and stops it) and `to`, started silent, up to
-	-- `gain` (1), along equal-power curves over `seconds`.
-	function crossfade(self, to: Voice, seconds: number, gain: number?): ()
-end
-
--- A stock effect described (`audio.low_pass { … }`), to put on a bus with
--- `bus:add_effect`. Every parameter is a number, a state, a function or a
--- binding, followed with no script per frame.
-declare extern type EffectSpec with
-end
-
-export type FilterOptions = {
-	-- Hz, 10 to 24000.
-	cutoff: Reactive<number>?,
-	-- Q, 0.1 to 20: 0.707 is flat.
-	resonance: Reactive<number>?,
-	-- dB an octave: 12 or 24.
-	slope: number?,
-}
-export type PeakingOptions = {
-	frequency: Reactive<number>?,
-	q: Reactive<number>?,
-	-- dB, -36 to 36.
-	gain: Reactive<number>?,
-}
-export type DelayOptions = {
-	-- Seconds, up to `longest`.
-	time: Reactive<number>?,
-	-- 0 to 0.98.
-	feedback: Reactive<number>?,
-	wet: Reactive<number>?,
-	dry: Reactive<number>?,
-	-- The longest time it will be given, in seconds (1, or `time` if
-	-- longer; 10 at most): what its line holds.
-	longest: number?,
-}
-export type ReverbOptions = {
-	-- 0.25 to 2.
-	size: Reactive<number>?,
-	-- Seconds to fall 60 dB, 0.1 to 20.
-	decay: Reactive<number>?,
-	-- 0 to 1: how much the highs fade first.
-	damping: Reactive<number>?,
-	-- Seconds, up to 0.25.
-	pre_delay: Reactive<number>?,
-	wet: Reactive<number>?,
-	dry: Reactive<number>?,
-}
-export type CompressorOptions = {
-	-- dB, -60 to 0.
-	threshold: Reactive<number>?,
-	ratio: Reactive<number>?,
-	-- Seconds.
-	attack: Reactive<number>?,
-	release: Reactive<number>?,
-	-- dB.
-	knee: Reactive<number>?,
-	makeup: Reactive<number>?,
-}
-export type DuckOptions = {
-	-- dB the bus goes down by, -60 to 0.
-	depth: Reactive<number>?,
-	-- dB the other bus's level must pass.
-	threshold: Reactive<number>?,
-	attack: Reactive<number>?,
-	release: Reactive<number>?,
-}
-
--- An effect on a bus (`bus:add_effect`, `bus:duck`).
-declare extern type AudioEffect with
-	-- A parameter by its name: a number, or a state, function or binding
-	-- it follows.
-	function set(self, name: string, value: Reactive<number>): ()
-	function fade(self, name: string, value: number, seconds: number, curve: Curve?): ()
-	-- Takes it off its bus (its tail cut).
-	function remove(self): ()
-	function at(self, time: number): AudioEffect
-end
-
-declare extern type Bus with
-	-- Read by the mixer each block, gliding over 10 ms: no message, even
-	-- for a binding.
-	function gain(self, value: Reactive<number>): ()
-	function fade(self, gain: number, seconds: number, curve: Curve?): ()
-	function mute(self, value: Reactive<boolean>): ()
-	function solo(self, value: Reactive<boolean>): ()
-	function at(self, time: number): Bus
-	-- After the bus's other effects, before its gain: 8 at most.
-	function add_effect(self, effect: EffectSpec): AudioEffect
-	-- Ducks this bus under `side` (music under dialogue).
-	function duck(self, side: Bus, opts: DuckOptions?): AudioEffect
-end
-
-export type AudioStats = {
-	voices: number,
-	stolen: number,
-	dropped: number,
-	late: number,
-	dry: number,
-	streams: number,
-	underruns: number,
-	running: boolean,
-	starts: number,
-	stops: number,
-	peak: number,
-}
-
--- `sound =` on a control: a sound, `sound:with`'s, `audio.choose`'s, or
--- none. Extern types and false alone: a table or a function among them, in
--- a property every element has, made props built a field at a time too
--- complex for luau-lsp 1.70.1 to check.
-export type SoundProp = Sound | SoundWith | SoundChoice | false
-
-declare audio: {
-	sound: (src: string, opts: SoundOptions?) -> Sound,
-	music: (src: string, opts: PlayOptions?) -> Voice,
-	play: (sound: Sound, opts: PlayOptions?) -> Voice,
-	-- For `sound =`: `f` chooses the sound as the control is activated.
-	choose: (f: () -> Sound | SoundWith | false | nil) -> SoundChoice,
-	-- A plugin's `audio.bus()` is its own bus, the only one it reaches.
-	bus: (name: string?) -> Bus?,
-	-- Under `master` unless `parent` says.
-	add_bus: (name: string, opts: { parent: string? }?) -> Bus,
-	-- The mixer's clock, in seconds: still while nothing plays.
-	now: () -> number,
-	prewarm: () -> (),
-	stats: () -> AudioStats,
-	low_pass: (opts: FilterOptions?) -> EffectSpec,
-	high_pass: (opts: FilterOptions?) -> EffectSpec,
-	-- A band of EQ.
-	peaking: (opts: PeakingOptions?) -> EffectSpec,
-	delay: (opts: DelayOptions?) -> EffectSpec,
-	reverb: (opts: ReverbOptions?) -> EffectSpec,
-	compressor: (opts: CompressorOptions?) -> EffectSpec,
-	-- The user's interface-sound setting, which the `ui` bus follows.
-	ui_sounds_enabled: ReadOnlyState<boolean>,
-}
 
 -- Besides elements, animations and utils target a state's or a plain
 -- table's fields: the script's own data, so `{ [string]: any }`.

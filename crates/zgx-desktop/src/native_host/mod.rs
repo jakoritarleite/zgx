@@ -23,9 +23,11 @@ pub(crate) mod webkitgtk;
 #[cfg(all(target_os = "macos", feature = "ghostty"))]
 pub(crate) use ghostty::processes_changed;
 #[cfg(target_os = "macos")]
+mod controls;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::modifiers_watched;
+pub(crate) use macos::{glass_available, modifiers_watched};
 #[cfg(target_os = "macos")]
 mod webkit;
 #[cfg(all(windows, feature = "webview2"))]
@@ -132,6 +134,8 @@ impl NativeHost {
         natives.set_supported(supported);
         #[cfg(target_os = "macos")]
         natives.set_glass_supported(macos::glass_available());
+        #[cfg(target_os = "macos")]
+        zgx::native_control::host(&ui.runtime, controls::host);
         Self {
             natives,
             diagnostics: Default::default(),

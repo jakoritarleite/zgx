@@ -286,6 +286,9 @@ schema! {
     BACKDROP: Color = "backdrop" => "#00000082",
     /// Selected text while its window is in the background.
     SELECTION_INACTIVE: Color = "selection.inactive" => "alpha({text.secondary}, 0.25)",
+    /// The system's accent, as its own controls wear it (macOS's
+    /// `controlAccentColor`): the theme's accent where zgx reads none.
+    SYSTEM_ACCENT: Color = "system.accent" => "{accent}",
     /// The colour of selected text's glyphs (CSS `::selection { color }`):
     /// transparent, the default, keeps each glyph's own colour.
     SELECTION_TEXT: Color = "selection.text" => "alpha({text.primary}, 0)",

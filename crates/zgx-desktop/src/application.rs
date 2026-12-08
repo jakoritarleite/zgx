@@ -273,6 +273,12 @@ enum WindowCommand {
         x: f64,
         y: f64,
     },
+    /// Pop a menu up over the window (`Platform::pop_up_menu`).
+    #[cfg(target_os = "macos")]
+    PopUpMenu(crate::native_menu::Request),
+    /// That menu's tracking ended.
+    #[cfg(target_os = "macos")]
+    PopUpMenuClosed,
 }
 #[derive(Debug)]
 struct WindowState {
@@ -313,6 +319,8 @@ impl WindowState {
             | WindowCommand::LoseGpu
             | WindowCommand::Composition(_)
             | WindowCommand::ContextMenu { .. } => {}
+            #[cfg(target_os = "macos")]
+            WindowCommand::PopUpMenu(_) | WindowCommand::PopUpMenuClosed => {}
             WindowCommand::Title(title) => options.title.clone_from(title),
             WindowCommand::Size(width, height) => {
                 options.width = *width;
@@ -489,6 +497,12 @@ impl WindowHandle {
     /// the press that opened the menu ends when it closes.
     pub fn show_context_menu(&self, entries: Vec<crate::AppMenuEntry>, x: f64, y: f64) {
         self.command(WindowCommand::ContextMenu { entries, x, y });
+    }
+    /// Pop `request`'s menu up over this window. Closed, the window drops
+    /// it, which answers that nothing was chosen.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn pop_up_menu(&self, request: crate::native_menu::Request) {
+        self.command(WindowCommand::PopUpMenu(request));
     }
     /// Change the native and accessible window title, including while suspended.
     pub fn set_title(&self, title: impl Into<String>) {
@@ -4961,6 +4975,29 @@ impl Host {
                 }
                 #[cfg(not(target_os = "macos"))]
                 let _ = (entries, x, y);
+            }
+            // Off-screen, no native menu shows: the request is dropped,
+            // which answers that nothing was chosen.
+            #[cfg(target_os = "macos")]
+            WindowCommand::PopUpMenu(request) => {
+                if crate::window_chrome::may_show() {
+                    // The menu's tracking takes the mouse-up: end the press
+                    // that opened it.
+                    self.context
+                        .ui
+                        .dispatch(zgx::input::InputEvent::PointerCancel);
+                    let handle = self.context.window.clone();
+                    let zoom = self.context.ui.zoom();
+                    crate::native_menu::pop_up(window, zoom, request, move || {
+                        handle.command(WindowCommand::PopUpMenuClosed)
+                    });
+                }
+            }
+            // The menu showed its own cursor: set zgx's again.
+            #[cfg(target_os = "macos")]
+            WindowCommand::PopUpMenuClosed => {
+                self.native_cursor = None;
+                window.request_redraw();
             }
             WindowCommand::Glass(glass) => {
                 crate::window_chrome::set_glass(window, glass);

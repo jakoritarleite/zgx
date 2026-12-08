@@ -209,6 +209,7 @@ export type ColorToken =
 	| "$popover.bg"
 	| "$backdrop"
 	| "$selection.inactive"
+	| "$system.accent"
 	| "$selection.text"
 	| "$selection.text.inactive"
 	| "$find.match"
@@ -370,6 +371,7 @@ export type TokenName =
 	| "popover.bg"
 	| "backdrop"
 	| "selection.inactive"
+	| "system.accent"
 	| "selection.text"
 	| "selection.text.inactive"
 	| "selection.radius"
@@ -962,6 +964,45 @@ export type FilePickerOptions = {
 	-- `{ { "Images", { "png", "jpg" } } }`: extensions without the dot.
 	filters: { { any } }?,
 	multiple: boolean?,
+}
+-- An item of `ui.native_menu`: one to choose (`id` and `label`), one that
+-- opens a `submenu` (a `label`, no `id`), a rule (`separator = true`) or a
+-- group's title (`header`).
+export type NativeMenuItem = {
+	-- What the menu answers when this item is chosen: no two items of a
+	-- menu share one, its submenus' included.
+	id: string?,
+	label: string?,
+	disabled: boolean?,
+	-- A check mark before it.
+	checked: boolean?,
+	-- Keys shown beside it (`cmd+shift+k`). They choose it while the menu
+	-- is open and bind nothing once it has closed.
+	shortcut: string?,
+	-- A system symbol before its text, by name (macOS's SF Symbols:
+	-- "trash"). One the system lacks shows none.
+	image: string?,
+	-- It deletes, or can't be undone: shown in the system's red.
+	destructive: boolean?,
+	-- A count, or a few words, at its trailing edge (macOS 14 and later:
+	-- none before).
+	badge: (number | string)?,
+	-- A line under its text, smaller (macOS 14 and later: none before).
+	subtitle: string?,
+	submenu: { NativeMenuItem }?,
+	separator: boolean?,
+	header: string?,
+}
+-- `ui.native_menu`'s menu, and where it opens, in the window's points:
+-- `at` a point (a context menu at a pointer's `x`, `y`), or `over` a
+-- control's rectangle (`ui.window_rect(el)`) as a pop-up button's menu
+-- opens, at least as wide as it, the item whose id is `selected` over it
+-- (the first that can be chosen if none is).
+export type NativeMenu = {
+	items: { NativeMenuItem },
+	at: { x: number, y: number }?,
+	over: { x: number, y: number, width: number, height: number }?,
+	selected: string?,
 }
 -- `ui.open_folder`'s: a dialog's, and `remember`, a key the host keeps the
 -- folder under past the run (`ui.remembered_folder`).
@@ -2713,6 +2754,65 @@ export type GlassProps = Merge<ContainerProps, {
 	-- (the drawn glass; macOS's system glass takes `radius`).
 	corners: Reactive<Corners>?,
 }>
+-- A segment of a segmented `ui.native_control`: its title, or a table with
+-- a `label`, a system symbol by name (macOS's SF Symbols: "star") or both.
+-- `label_hidden = true` shows its symbol alone, its label still its name.
+export type NativeSegment = string | { read label: string?, read symbol: string?, read label_hidden: boolean? }
+-- `ui.native_control`'s control, over a box's props. `kind` says which of
+-- the system's it is; each kind takes its own of what follows, and one
+-- given another's is refused.
+export type NativeControlProps = Merge<Props, {
+	kind: "switch" | "checkbox" | "radio" | "segmented" | "slider" | "stepper" | "button",
+	-- What it shows: a boolean (a switch, a checkbox, a radio button), the
+	-- chosen segment's place counted from 1 (a segmented control), or a
+	-- number (a slider, a stepper). Required, but for a button, which has
+	-- none. A state, both ways: followed, and written as the user changes
+	-- the control. A function is shown (as a value is, and a state a
+	-- plugin may only read), a change going to `on_change` alone, the
+	-- control showing the function's answer again until what it reads
+	-- changes.
+	value: (State<boolean> | State<number> | (() -> boolean | number) | boolean | number)?,
+	-- What the user gave it, by pointer, key or assistive technology,
+	-- after a state `value` was written. A button's press: no value.
+	on_change: ((value: any) -> ...unknown)?,
+	-- A button's press, as a drawn button's.
+	on_click: (() -> ...unknown)?,
+	-- Whether the user may change it: dimmed while not. `disabled` says
+	-- the opposite; either turns it off.
+	enabled: Reactive<boolean>?,
+	-- Which of the system's control sizes: "regular" unless given.
+	size: ("mini" | "small" | "regular" | "large")?,
+	-- A colour in place of the system's accent, where the control takes
+	-- one: a slider's filled track, a segmented control's chosen segment,
+	-- a button's glass. A switch, a checkbox, a radio button and a stepper
+	-- take none: they follow the system's accent.
+	tint: Reactive<Color>?,
+	-- Its name to assistive technology; a checkbox, a radio button and a
+	-- button draw it as their title.
+	label: Label?,
+	-- A checkbox, a radio button or a button that doesn't draw its `label`,
+	-- which still names it: its box, or its `symbol`, alone.
+	label_hidden: boolean?,
+	-- A checkbox neither on nor off while true.
+	mixed: Reactive<boolean>?,
+	-- A segmented control's segments, in order (read once).
+	segments: { read [number]: NativeSegment }?,
+	-- A slider's ends (0 and 1 unless given) or a stepper's (0 and 100).
+	min: number?,
+	max: number?,
+	-- What an arrow of a stepper steps by: 1 unless given.
+	step: number?,
+	-- How many tick marks a slider's track shows, its ends counted.
+	ticks: number?,
+	-- A slider's knob stops at its tick marks alone.
+	snap: boolean?,
+	-- A button's system symbol by name (macOS's SF Symbols: "plus"),
+	-- before its title or alone.
+	symbol: Reactive<string>?,
+	-- A button's glass: "glass" (clear, the default) or "prominent" (the
+	-- accent's, or `tint`'s).
+	style: ("glass" | "prominent")?,
+}>
 export type ScrollProps = Merge<ContainerProps, {
 	-- The scroll position in points, both ways.
 	offset: State<number>?,
@@ -4300,6 +4400,12 @@ declare ui: {
 	-- A count on the app's icon (the Dock's, the taskbar's, a dock's);
 	-- 0 or nil takes it off. Whether the system shows one.
 	badge: (count: number | string | nil) -> boolean,
+	-- A menu the system shows and tracks itself (macOS's own, with its
+	-- look, keys and accessibility): a promise of the chosen item's `id`,
+	-- or of nil if it closed with none. Nil at once, no promise, where the
+	-- system shows none (not macOS, no window, a plugin): draw `ui.menu`.
+	-- One at a time: asked while one is open, it answers a promise of nil.
+	native_menu: (menu: NativeMenu) -> Promise<string?>?,
 	-- A file the user picked, read off the main thread: a promise of its
 	-- text, or with `base64 = true` of every byte in base64 (a picture).
 	read_file: (file: File | string, opts: { base64: boolean? }?) -> Promise<string>,
@@ -4360,6 +4466,12 @@ declare ui: {
 	layer_shader: (source: string, opts: LayerShaderOptions?) -> LayerShader,
 	-- A box of glass: macOS 26's own where it can be, drawn elsewhere.
 	glass: (opts: GlassProps) -> Node,
+	-- One of the system's own controls, which it draws and tracks in the
+	-- window (macOS's: Liquid Glass on macOS 26): a switch, a checkbox, a
+	-- radio button, a segmented control, a slider, a stepper or a glass
+	-- button. Nil where nothing shows them (not macOS): draw the control
+	-- instead.
+	native_control: (props: NativeControlProps) -> Node?,
 	-- Sorts `list` in place, stably, by a field of each item (`"price"`) or
 	-- a function of it (called once an item); returns it. Use it over
 	-- `table.sort` with a comparator for long lists: that calls Luau some

@@ -40,6 +40,8 @@ pub enum NativeContent {
     Platform(Rc<dyn Any>),
     /// The system's glass (see [`crate::glass`]).
     Glass(crate::glass::GlassPane),
+    /// One of the system's controls (see [`crate::native_control`]).
+    Control(crate::native_control::ControlPane),
 }
 impl NativeContent {
     /// Whether `other` is this same content (the same page, terminal, view
@@ -50,6 +52,7 @@ impl NativeContent {
             (Self::Terminal(a), Self::Terminal(b)) => a == b,
             (Self::Platform(a), Self::Platform(b)) => Rc::ptr_eq(a, b),
             (Self::Glass(a), Self::Glass(b)) => Rc::ptr_eq(&a.0, &b.0),
+            (Self::Control(a), Self::Control(b)) => a.same(b),
             _ => false,
         }
     }
@@ -57,6 +60,7 @@ impl NativeContent {
     pub fn label(&self) -> String {
         match self {
             Self::Glass(_) => "Glass".into(),
+            Self::Control(_) => "Control".into(),
             Self::Web(web) => {
                 let url = web.state().with_untracked(|state| state.url.clone());
                 if url.is_empty() {

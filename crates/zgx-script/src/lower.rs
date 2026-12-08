@@ -2777,6 +2777,166 @@ fn glass_of(spec: &crate::node::GlassSpec, vm: &Rc<Vm>) -> View {
         style
     })
 }
+/// A `ui.native_control`: the system's control showing what its props say
+/// now, and what the user does to it written to its `value` (a state) and
+/// told to `on_change`.
+fn native_control_of(
+    spec: &crate::node::NativeControlSpec,
+    vm: &Rc<Vm>,
+    low: &Rc<Lowering>,
+    theme: Rc<zgx::theme::ThemeScope>,
+) -> View {
+    use crate::node::{NativeKind, Readable, Shown};
+    use zgx::native_control::{CheckState, ControlEvent, ControlKind, NativeControl};
+    let own = |source: &Option<Source>| source.as_ref().map(resolve_owned);
+    let (enabled, disabled) = (own(&spec.enabled), own(&spec.disabled));
+    let (tint, label) = (own(&spec.tint), own(&spec.label));
+    let (mixed, symbol) = match &spec.kind {
+        NativeKind::Checkbox { mixed } => (own(mixed), None),
+        NativeKind::Button { symbol, .. } => (None, own(symbol)),
+        _ => (None, None),
+    };
+    let (kind, size, shown) = (spec.kind.clone(), spec.size, spec.value.clone());
+    // A checkbox, a radio button and a button draw their `label` as their
+    // title, which names them; the rest, and those with it hidden, are
+    // named by it and draw none.
+    let titled = !spec.label_hidden
+        && matches!(
+            spec.kind,
+            NativeKind::Checkbox { .. } | NativeKind::Radio | NativeKind::Button { .. }
+        );
+    let reading = vm.clone();
+    let control = move || {
+        let vm = &reading;
+        let flag = |source: &Option<Owned>| {
+            let lit = source.as_ref().and_then(|s| resolve(s, Ty::Bool, None, vm));
+            lit.map(|lit| lit == Lit::Bool(true))
+        };
+        let text = |source: &Option<Owned>| match source
+            .as_ref()
+            .and_then(|s| resolve(s, Ty::Str, None, vm))
+        {
+            Some(Lit::Str(text)) => text.to_string(),
+            _ => String::new(),
+        };
+        let value = match &shown {
+            Some(Shown::Both(state) | Shown::Read(Readable::State(state))) => state.get(),
+            Some(Shown::Read(Readable::Function(shows))) => {
+                vm.call::<Value>(shows, ()).unwrap_or_else(|error| {
+                    vm.report(error);
+                    Value::Nil
+                })
+            }
+            None => Value::Nil,
+        };
+        let title = || match titled {
+            true => text(&label),
+            false => String::new(),
+        };
+        let within = |min: f64, max: f64| match value.as_f64() {
+            Some(value) if value.is_finite() => value.clamp(min, max),
+            _ => min,
+        };
+        let kind = match &kind {
+            NativeKind::Switch => ControlKind::Switch { on: value.truthy() },
+            NativeKind::Checkbox { .. } => ControlKind::Checkbox {
+                state: match (flag(&mixed), value.truthy()) {
+                    (Some(true), _) => CheckState::Mixed,
+                    (_, true) => CheckState::On,
+                    (_, false) => CheckState::Off,
+                },
+                label: title(),
+            },
+            NativeKind::Radio => ControlKind::Radio {
+                on: value.truthy(),
+                label: title(),
+            },
+            // Its chosen segment, counted from 1 as Luau counts.
+            NativeKind::Segmented { segments } => ControlKind::Segmented {
+                selected: (value.as_f64())
+                    .filter(|index| *index >= 1. && index.fract() == 0.)
+                    .map(|index| index as usize - 1),
+                segments: segments.clone(),
+            },
+            &NativeKind::Slider {
+                min,
+                max,
+                ticks,
+                snap,
+            } => ControlKind::Slider {
+                value: within(min, max),
+                min,
+                max,
+                ticks,
+                snap,
+            },
+            &NativeKind::Stepper { min, max, step } => ControlKind::Stepper {
+                value: within(min, max),
+                min,
+                max,
+                step,
+            },
+            NativeKind::Button { style, .. } => ControlKind::Button {
+                label: title(),
+                symbol: Some(text(&symbol)).filter(|symbol| !symbol.is_empty()),
+                style: *style,
+            },
+        };
+        NativeControl {
+            kind,
+            enabled: flag(&enabled).unwrap_or(true) && !flag(&disabled).unwrap_or(false),
+            size,
+            tint: match tint
+                .as_ref()
+                .and_then(|tint| resolve(tint, Ty::Color, None, vm))
+            {
+                Some(Lit::Color(color)) => Some(color),
+                Some(Lit::Token(token)) => theme.get(token).color(),
+                _ => None,
+            },
+        }
+    };
+    let (naming, vm, actions) = (vm.clone(), vm.clone(), low.actions.clone());
+    let written = match &spec.value {
+        Some(Shown::Both(state)) => Some(state.clone()),
+        _ => None,
+    };
+    let press = match &spec.kind {
+        NativeKind::Button { press, .. } => press.clone(),
+        _ => None,
+    };
+    let heard: Vec<Handler> = spec.change.iter().cloned().chain(press).collect();
+    let view = zgx::native_control::native_control(control, move |event| {
+        let value = match event {
+            ControlEvent::Toggled(on) => Some(Value::Bool(on)),
+            ControlEvent::Selected(index) => Some(Value::Num((index + 1) as f64)),
+            ControlEvent::Moved(value) => Some(Value::Num(value)),
+            ControlEvent::Pressed => None,
+        };
+        // One batch: what follows the state and what `on_change` writes
+        // show together.
+        vm.runtime.clone().batch(|| {
+            if let (Some(state), Some(value)) = (&written, &value) {
+                state.set(value.clone());
+            }
+            for handler in &heard {
+                match &value {
+                    Some(value) => run(handler, &vm, &actions, value.clone()),
+                    None => run(handler, &vm, &actions, ()),
+                };
+            }
+        });
+    });
+    match own(&spec.label).filter(|_| !titled) {
+        Some(label) => {
+            view.accessible_label_when(move || match resolve(&label, Ty::Str, None, &naming) {
+                Some(Lit::Str(name)) => name.to_string(),
+                _ => String::new(),
+            })
+        }
+        None => view,
+    }
+}
 /// What keeps `shaders` up: `layer_clock`, `shader_clock`, `layer_on` and
 /// `layer_params` as a function, read again as what they read changes.
 #[cold]
@@ -3112,6 +3272,13 @@ fn kind_view(
         #[cfg(feature = "scene3d")]
         Kind::Scene3d(spec) => crate::scene3d::lower(spec, vm, &low.assets, need(&mut cx)),
         Kind::Glass(spec) => glass_of(spec, vm),
+        Kind::NativeControl(spec) => {
+            let theme = match cx.as_deref().map(Context::theme) {
+                Some(theme) => theme,
+                None => zgx::theme::Themes::of(&low.runtime).root().clone(),
+            };
+            native_control_of(spec, vm, low, theme)
+        }
         Kind::Canvas(draw, options) => {
             let (draw, vm) = (draw.clone(), vm.clone());
             let theme = match cx.as_deref().map(Context::theme) {

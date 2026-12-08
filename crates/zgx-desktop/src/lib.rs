@@ -136,6 +136,21 @@ mod x11_startup;
 mod x11_visual;
 #[cfg(target_os = "linux")]
 mod x11_work_area;
+/// Whether popups show in windows of their own over macOS 26's glass
+/// (`NSGlassEffectView`): a popup whose panel has a translucent fill then has
+/// the system's glass behind it, a rounded box's (a popover's arrow keeps
+/// AppKit's material). False elsewhere, and where popups stay in their window.
+pub fn popup_glass() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        popup_window::enabled() && native_host::glass_available()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// What the calling thread's heap holds that has been freed goes back to the
 /// system. A thread that makes what another frees (a socket's reader) gets it
 /// back only as it next allocates: one gone quiet calls this. (Hosts do it for
@@ -186,6 +201,8 @@ pub use zgx::web_view::{WebProfile, WebView, WebViewEvent, WebViewOptions, WebVi
 mod focus_memory;
 mod frame_source;
 mod native_ime;
+#[cfg(target_os = "macos")]
+mod native_menu;
 // Windows' Text Services Framework: the document its input methods read.
 pub mod presentation;
 pub mod raster;

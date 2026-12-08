@@ -162,3 +162,7 @@ The URI transport accepts at most 1 MiB of encoded transfer data and 1,024 local
 ## Notifications and badges
 
 `Platform::notify(Notification)` posts a system notification, and `next_notification_click` waits for the tag of the next one clicked. `Platform::set_badge(Some("3"))` puts a count on the app's icon, and `None` takes it off. Each system shows them its own way and needs the app to say who it is: [the table in the Luau reference](reference/native.md#notifications-and-badges) has what each needs.
+
+## Native menus
+
+`Platform::pop_up_menu(PopUpMenu)` shows a menu the system draws and tracks itself, at a point of the window or over a control with one item on it: on macOS an `NSMenu`. It answers the id of the item chosen, or `None` if the menu closed with none. Where the platform shows no such menu (Windows, Linux, off-screen) it returns `None` at once, and the caller draws its own. [The Luau reference](reference/native.md#native-menus) has the items and the two placements.

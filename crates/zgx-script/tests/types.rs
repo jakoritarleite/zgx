@@ -502,6 +502,7 @@ const ELEMENT_PROPS: &[&str] = &[
     "SubmenuProps",
     "WebViewProps",
     "TerminalProps",
+    "NativeControlProps",
     "EachOptions",
     "PresenceOptions",
 ];

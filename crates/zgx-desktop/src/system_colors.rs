@@ -41,6 +41,11 @@ fn tokens() -> Vec<(TokenId, TokenInput)> {
             (tok::SELECTION.0, active.into()),
             (tok::SELECTION_INACTIVE.0, inactive.into()),
         ];
+        // The accent the system's own controls wear: drawn controls that
+        // stand in for them (in a popup, where those can't show) wear it too.
+        if let Some(accent) = srgb(NSColor::controlAccentColor()) {
+            tokens.push((tok::SYSTEM_ACCENT.0, accent.into()));
+        }
         // Menus and popovers in windows of their own are AppKit's material
         // (`popup_window`), clear over it; a menu's chosen item, the accent,
         // as AppKit highlights it.

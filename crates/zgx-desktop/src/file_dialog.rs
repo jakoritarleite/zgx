@@ -149,6 +149,12 @@ impl FileDialogs {
     pub(crate) fn window(&self) -> Option<std::sync::Arc<Window>> {
         self.native.borrow().as_ref()?.upgrade()
     }
+    /// The window they belong to, to ask of it what it shows itself (a
+    /// native menu).
+    #[cfg(target_os = "macos")]
+    pub(crate) fn owner(&self) -> &crate::WindowHandle {
+        &self.owner
+    }
     pub(crate) fn new(owner: crate::WindowHandle) -> Self {
         Self {
             owner,

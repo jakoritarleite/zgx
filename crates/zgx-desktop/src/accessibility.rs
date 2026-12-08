@@ -1129,7 +1129,7 @@ impl AccessibilityTree {
             }
             if matches!(
                 semantic.role,
-                Role::Slider | Role::ScrollBar | Role::Splitter
+                Role::Slider | Role::ScrollBar | Role::Splitter | Role::SpinButton
             ) {
                 n.add_action(Action::Increment);
                 n.add_action(Action::Decrement);
@@ -4820,6 +4820,34 @@ mod slider_tests {
         let volume = sent("volume");
         assert_eq!(volume.numeric_value_step(), Some(5.));
         assert_eq!(volume.numeric_value(), Some(20.));
+    }
+
+    #[test]
+    fn a_spin_button_is_stepped_by_assistive_technology_as_a_slider_is() {
+        let mut ui = Ui::new(400., 200.);
+        ui.set_assistive_technology(true);
+        let copies = ui.signal(2.0_f64);
+        let (read, write) = (copies.clone(), copies.clone());
+        let view = ui.mount(
+            row()
+                .size(40., 30.)
+                .role(Role::SpinButton)
+                .accessible_label("Copies")
+                .numeric_when(1., 9., move || read.get())
+                .adjustable(1., move |next| {
+                    write.set(next);
+                })
+                .id("copies"),
+        );
+        ui.prepare_frame();
+        let mut adapter = AccessibilityTree::new();
+        let update = adapter.update(&ui.scene.borrow(), &ui.semantics.borrow(), None, "T", 1.);
+        let node = adapter.ids[&view.find("copies").unwrap()];
+        let sent = &update.nodes.iter().find(|(n, _)| *n == node).unwrap().1;
+        assert_eq!(sent.role(), accesskit::Role::SpinButton);
+        for action in [Action::Increment, Action::Decrement, Action::SetValue] {
+            assert!(sent.supports_action(action), "{action:?}");
+        }
     }
 }
 

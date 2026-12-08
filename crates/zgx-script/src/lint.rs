@@ -356,6 +356,7 @@ const NOT_ELEMENTS: &[&str] = &[
     "save_file",
     "notify",
     "badge",
+    "native_menu",
     "read_file",
     "write_file",
     "load_font",
@@ -2532,10 +2533,12 @@ mod tests {
 
     /// Functions of `ui` that return no `Node` yet whose arguments are read
     /// while the interface is built: a window's options, a contribution, a
-    /// document parsed into blocks, a 3D scene's objects.
+    /// document parsed into blocks, a 3D scene's objects, a control of the
+    /// system's (a `Node?`).
     const BUILDS: &[&str] = &[
         "window",
         "contribute",
+        "native_control",
         "filter",
         "override",
         "markdown",

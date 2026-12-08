@@ -116,6 +116,19 @@ impl Platform for Desktop {
                 .window()
                 .is_some_and(|window| crate::look_up::show(&window, text, baseline, size))
     }
+    #[cfg(target_os = "macos")]
+    fn pop_up_menu(&self, menu: zgx::platform::PopUpMenu) -> Option<Pending<Option<String>>> {
+        // Off-screen (`ZGX_OFFSCREEN`): no menu on anyone's screen. The
+        // caller draws its own.
+        if !crate::window_chrome::may_show() {
+            return None;
+        }
+        let (chosen, mut heard) = zgx::task::latest::<String>();
+        self.dialogs
+            .owner()
+            .pop_up_menu(crate::native_menu::Request { menu, chosen });
+        Some(Box::pin(async move { heard.recv().await }))
+    }
     fn set_text_language(&self, language: Option<&str>) {
         if let Some(windows) = &self.windows {
             let _ = windows.set_text_language(language.map(str::to_owned));

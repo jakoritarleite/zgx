@@ -29,6 +29,10 @@ mod load_font;
 mod markdown_incremental;
 #[path = "../module_overrides.rs"]
 mod module_overrides;
+#[path = "../native_control.rs"]
+mod native_control;
+#[path = "../native_menu.rs"]
+mod native_menu;
 #[path = "../notify.rs"]
 mod notify;
 #[path = "../ownership.rs"]

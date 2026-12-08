@@ -830,6 +830,8 @@ struct Clip {
     term: Option<zgx::terminal::Terminal>,
     placed: Option<NativePlacement>,
     background: Option<Retained<objc2_app_kit::NSColor>>,
+    /// How far past its box its content may show, inside its clips.
+    bleed: f32,
 }
 impl Clip {
     fn outer(&self) -> &CutView {
@@ -1170,6 +1172,7 @@ impl Surfaces {
                         (view.downcast_ref::<Retained<NSView>>().cloned(), None)
                     }
                     NativeContent::Glass(pane) => (glass_view(pane, self.mtm), None),
+                    NativeContent::Control(pane) => (super::controls::view(pane), None),
                 };
             let inner: Retained<NSView> =
                 Retained::into_super(clip.cuts.last().unwrap().view.clone());
@@ -1203,7 +1206,16 @@ impl Surfaces {
             }
             clip.web = web;
             clip.term = term;
+            // A control's own paint reaches past its box (a knob, a shadow).
+            clip.bleed = match content {
+                NativeContent::Control(_) => super::controls::BLEED * zoom as f32,
+                _ => 0.,
+            };
             Self::place(clip, &bounds, split.native(*node).cloned());
+            if let (NativeContent::Control(pane), Some(placed)) = (content, &clip.placed) {
+                let (width, height) = placed.size;
+                super::controls::fit(pane, (f64::from(width) / zoom, f64::from(height) / zoom));
+            }
         }
         // Pages in paint order, under backdrops and the overlay.
         let mut ordered: Vec<(usize, usize, NodeId)> = self
@@ -1329,6 +1341,7 @@ impl Surfaces {
             term: None,
             placed: None,
             background: None,
+            bleed: 0.,
         }
     }
     fn place(clip: &mut Clip, bounds: &NSRect, placement: Option<NativePlacement>) {
@@ -1385,7 +1398,16 @@ impl Surfaces {
             clip.outer().setAlphaValue(placement.opacity as f64);
         }
         // Every frame: cuts recheck the orientation AppKit gave their layers.
-        let shapes = shapes(visible, &placement.rounded, clip.cuts.len());
+        let shown = match (clip.bleed > 0., placement.clip) {
+            (false, _) => visible,
+            (true, None) => placement.frame.expand(clip.bleed),
+            (true, Some(around)) => placement
+                .frame
+                .expand(clip.bleed)
+                .intersection(around)
+                .unwrap_or(visible),
+        };
+        let shapes = shapes(shown, &placement.rounded, clip.cuts.len());
         for (cut, shape) in clip.cuts.iter_mut().zip(shapes) {
             cut.cut(shape);
         }
